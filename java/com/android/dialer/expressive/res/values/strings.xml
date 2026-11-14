@@ -351,4 +351,8 @@
     <string name="expressive_call_transport_wifi" translatable="false">VoWiFi</string>
     <string name="expressive_call_transport_lte" translatable="false">VoLTE</string>
     <string name="expressive_call_transport_nr" translatable="false">VoNR</string>
+    <string name="dialer_ui_style_title">Dialer style</string>
+    <string name="dialer_ui_style_summary">Choose the Lunaris or PenguinOS dialer interface</string>
+    <string name="dialer_ui_style_lunaris">Lunaris</string>
+    <string name="dialer_ui_style_penguin">PenguinOS</string>
 </resources>

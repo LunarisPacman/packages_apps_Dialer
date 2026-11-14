@@ -29,7 +29,7 @@
   <ListPreference
       android:dialogTitle="@string/display_options_sort_list_by"
       android:key="@string/display_options_sort_list_by_key"
-      android:summary="@string/expressive_settings_sort_summary"
+      android:summary="%s"
       android:entries="@array/contact_sort_order_entries"
       android:entryValues="@array/contact_sort_order_values"
       android:title="@string/display_options_sort_list_by"
@@ -39,7 +39,7 @@
   <ListPreference
       android:dialogTitle="@string/display_options_view_names_as"
       android:key="@string/display_options_view_names_as_key"
-      android:summary="@string/expressive_settings_name_order_summary"
+      android:summary="%s"
       android:entries="@array/contact_display_order_entries"
       android:entryValues="@array/contact_display_order_values"
       android:title="@string/display_options_view_names_as"
@@ -175,6 +175,13 @@
       android:entries="@array/expressive_incoming_call_style_entries"
       android:entryValues="@array/expressive_incoming_call_style_values"
       android:defaultValue="default"
+      app:iconSpaceReserved="false"/>
+
+  <SwitchPreferenceCompat
+      android:key="@string/call_log_swipe_actions_key"
+      android:title="@string/call_log_swipe_actions_title"
+      android:summary="@string/call_log_swipe_actions_summary"
+      android:defaultValue="@bool/call_log_swipe_actions_default"
       app:iconSpaceReserved="false"/>
 
 </PreferenceScreen>
