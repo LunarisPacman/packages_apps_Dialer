@@ -210,9 +210,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         ?: com.android.incallui.call.CallList.getInstance().firstCall
                     value = manager.isVoicemailActiveForCall(call)
                 }
-                val listener = com.android.dialer.localvoicemail.LocalVoicemailManager.VoicemailStateListener {
-                    update()
-                }
+                val listener = Runnable { update() }
                 manager.addListener(listener)
                 update()
                 awaitDispose {
