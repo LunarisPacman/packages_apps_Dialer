@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -199,38 +200,28 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val photo = callerPhoto ?: contactPhoto
         val fallbackPhotoResId = primaryInfoState.fallbackPhotoResId()
         val glassBackdrop = rememberDialerGlassBackdrop()
-        val voicemailEnabled = remember(requireContext()) {
-            com.android.dialer.localvoicemail.LocalVoicemailPreferences.isEnabled(requireContext())
-        }
-        val isVoicemailActive by produceState(initialValue = false, primaryCallState.state()) {
-            val manager = com.android.dialer.localvoicemail.LocalVoicemailManager.getInstance()
-            if (manager != null) {
-                val update = {
-                    val call = com.android.incallui.call.CallList.getInstance().activeCall
-                        ?: com.android.incallui.call.CallList.getInstance().firstCall
-                    value = manager.isVoicemailActiveForCall(call)
-                }
-                val listener = Runnable { update() }
-                manager.addListener(listener)
-                update()
-                awaitDispose {
-                    manager.removeListener(listener)
-                }
+        val voicemailManager = com.android.dialer.localvoicemail.LocalVoicemailManager.getInstance()
+        val voicemailCall by produceState<com.android.incallui.call.DialerCall?>(null, voicemailManager) {
+            if (voicemailManager != null) {
+                val listener = Runnable { value = voicemailManager.voicemailCall }
+                voicemailManager.addListener(listener)
+                awaitDispose { voicemailManager.removeListener(listener) }
             }
         }
-        val pickupVoicemail = {
-            val call = com.android.incallui.call.CallList.getInstance().activeCall
-                ?: com.android.incallui.call.CallList.getInstance().firstCall
-            if (call != null) {
-                com.android.dialer.localvoicemail.LocalVoicemailManager.getInstance()?.cancelVoicemailAndPickup(call)
+        val canPickUpVoicemail by produceState(false, voicemailManager) {
+            if (voicemailManager != null) {
+                val listener = Runnable { value = voicemailManager.canPickUpVoicemail(voicemailManager.voicemailCall) }
+                voicemailManager.addListener(listener)
+                awaitDispose { voicemailManager.removeListener(listener) }
             }
         }
-        val sendActiveToVoicemail = {
-            val call = com.android.incallui.call.CallList.getInstance().activeCall
-                ?: com.android.incallui.call.CallList.getInstance().firstCall
-            if (call != null) {
-                com.android.dialer.localvoicemail.LocalVoicemailManager.getInstance()?.sendToVoicemail(call)
-            }
+        val isVoicemailActive = voicemailCall != null
+        val pickupVoicemail: () -> Unit = {
+            voicemailCall?.let { voicemailManager?.cancelVoicemailAndPickup(it) }
+        }
+        val activeCall = com.android.incallui.call.CallList.getInstance().activeCall
+        val sendActiveToVoicemail: () -> Unit = {
+            activeCall?.let { voicemailManager?.sendActiveCallToVoicemail(it) }
         }
         val callerForeground = when {
             customBackground != null -> Color.White
@@ -353,18 +344,22 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 CallStatus(hyperOs || oneUi9 || colorOs17 || customBackground != null, isVoicemail = isVoicemailActive)
                             }
                             val spamStatus = primaryInfoState.carrierSpamStatus()
-                            if (primaryInfoState.isSpam() || spamStatus == CarrierCallIdentity.SPAM_CONFIRMED)
-                                Text(stringResource(R.string.expressive_confirmed_spam), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
-                            else if (spamStatus == CarrierCallIdentity.SPAM_SUSPECTED)
-                                Text(stringResource(R.string.expressive_suspected_spam), Modifier.padding(top = 8.dp), color = Color(0xFFB26A00))
-                            else if (primaryInfoState.callerVerificationStatus() == CarrierCallIdentity.VERIFICATION_VERIFIED)
-                                Text(stringResource(R.string.expressive_verified_caller), Modifier.padding(top = 8.dp), color = Color(0xFF16834B))
-                            else if (primaryInfoState.callerVerificationStatus() == CarrierCallIdentity.VERIFICATION_UNVERIFIED)
-                                Text(stringResource(R.string.expressive_unverified_caller), Modifier.padding(top = 8.dp),
-                                    color = if (hyperOs || oneUi9 || colorOs17 || customBackground != null) LocalContentColor.current.copy(alpha = .76f) else MaterialTheme.colorScheme.onSurfaceVariant)
-                            else if (spamStatus == CarrierCallIdentity.SPAM_NOT_SPAM)
-                                Text(stringResource(R.string.expressive_not_spam), Modifier.padding(top = 8.dp),
-                                    color = if (hyperOs || oneUi9 || colorOs17 || customBackground != null) LocalContentColor.current.copy(alpha = .76f) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            val badge = when {
+                                primaryInfoState.isSpam() || spamStatus == CarrierCallIdentity.SPAM_CONFIRMED ->
+                                    Triple(R.string.expressive_confirmed_spam, CallerBadgeTone.Error, DialerSymbol.Block)
+                                spamStatus == CarrierCallIdentity.SPAM_SUSPECTED ->
+                                    Triple(R.string.expressive_suspected_spam, CallerBadgeTone.Warning, DialerSymbol.Info)
+                                primaryInfoState.callerVerificationStatus() == CarrierCallIdentity.VERIFICATION_VERIFIED ->
+                                    Triple(R.string.expressive_verified_caller, CallerBadgeTone.Verified, DialerSymbol.Check)
+                                primaryInfoState.callerVerificationStatus() == CarrierCallIdentity.VERIFICATION_UNVERIFIED ->
+                                    Triple(R.string.expressive_unverified_caller, CallerBadgeTone.Neutral, null)
+                                spamStatus == CarrierCallIdentity.SPAM_NOT_SPAM ->
+                                    Triple(R.string.expressive_not_spam, CallerBadgeTone.Neutral, null)
+                                else -> null
+                            }
+                            badge?.let { (label, tone, icon) ->
+                                ExpressiveStatusBadge(stringResource(label), tone, Modifier.padding(top = 8.dp), icon)
+                            }
                             if (!hyperOs && !oneUi9 && !colorOs17 && !nosRedesign && customBackground == null) primaryInfoState.location()?.takeIf { it.isNotBlank() }?.let {
                                 Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium,
                                     color = LocalContentColor.current)
@@ -389,7 +384,16 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             if (answering) AnswerActions() else if (colorOs17 || nosRedesign) {
                                 // ColorOS 17 and NOS-Redesign controls are rendered in the bottom bar
                             } else {
-                                AnimatedVisibility(!dialpad && primaryInfoState.showInCallButtonGrid()) {
+                                if (isVoicemailActive) {
+                                    FilledTonalButton(
+                                        onClick = pickupVoicemail,
+                                        enabled = canPickUpVoicemail
+                                    ) {
+                                        Symbol(DialerSymbol.Phone)
+                                        Text(stringResource(R.string.local_voicemail_pick_up), Modifier.padding(start = 8.dp))
+                                    }
+                                }
+                                AnimatedVisibility(!isVoicemailActive && !dialpad && primaryInfoState.showInCallButtonGrid()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         val buttons = when {
                                             oneUi9 -> ONEUI_CONTROL_IDS
@@ -614,7 +618,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         },
                         isControlEnabled = ::isControlEnabled,
                         audio = audio ?: buttonDelegate.currentAudioState,
-                        onSendToVoicemail = if (voicemailEnabled && !isVoicemailActive) sendActiveToVoicemail else null
+                        onSendToVoicemail = if (voicemailManager?.canSendActiveCallToVoicemail(activeCall) == true) sendActiveToVoicemail else null
                     )
                 }
                 if (showNosMoreSheet) {
@@ -624,7 +628,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             clickControl(actionId)
                         },
                         isControlEnabled = ::isControlEnabled,
-                        onSendToVoicemail = if (voicemailEnabled && !isVoicemailActive) sendActiveToVoicemail else null
+                        onSendToVoicemail = if (voicemailManager?.canSendActiveCallToVoicemail(activeCall) == true) sendActiveToVoicemail else null
                     )
                 }
             }
@@ -772,17 +776,39 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val monochromeActive = selected && LocalMonochromeTheme.current
         val dark = isSystemInDarkTheme()
         val colors = MaterialTheme.colorScheme
-        ExpressiveTile(onClick = { clickControl(id) }, modifier = modifier.semantics { this.selected = selected },
-            selected = selected, enabled = enabled,
-            color = if (monochromeActive) {
-                if (dark) Color.White else Color.Black
-            } else if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
-            contentColor = if (monochromeActive) {
-                if (dark) Color.Black else Color.White
-            } else if (selected) colors.onPrimaryContainer else colors.onSurface) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Symbol(symbol); Text(label, style = if (selected) MaterialTheme.typography.labelMediumEmphasized
-                    else MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        val recordingActive = id == BUTTON_RECORD_CALL && selected
+        ExpressiveTile(
+            onClick = { clickControl(id) },
+            modifier = modifier.semantics { this.selected = selected },
+            selected = selected,
+            enabled = enabled,
+            restingRadius = 52.dp,
+            selectedRadius = 20.dp,
+            pressedRadius = 16.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            color = when {
+                recordingActive -> colors.errorContainer
+                monochromeActive -> if (dark) Color.White else Color.Black
+                selected -> colors.primary
+                else -> colors.surfaceContainerHigh
+            },
+            contentColor = when {
+                recordingActive -> colors.onErrorContainer
+                monochromeActive -> if (dark) Color.Black else Color.White
+                selected -> colors.onPrimary
+                else -> colors.onSurface
+            }
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Symbol(symbol)
+                Text(
+                    label,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = if (selected) MaterialTheme.typography.labelMediumEmphasized
+                    else MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
