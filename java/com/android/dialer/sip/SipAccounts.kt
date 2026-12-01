@@ -29,6 +29,7 @@ import android.telecom.TelecomManager
 import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.FileNotFoundException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -66,8 +67,12 @@ internal object SipAccounts {
     @Synchronized
     fun load(context: Context): SipSettings {
         val file = storage(context)
-        if (!file.exists()) return SipSettings()
-        val data = file.readFully()
+        val data = try {
+            file.readFully()
+        } catch (error: FileNotFoundException) {
+            if (file.baseFile.exists()) throw error
+            return SipSettings()
+        }
         val cipher = Cipher.getInstance(CIPHER).apply {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, IV_SIZE))
         }
