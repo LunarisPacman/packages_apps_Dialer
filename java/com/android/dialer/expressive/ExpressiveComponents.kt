@@ -327,7 +327,6 @@ fun FloatingDialerBar(
     Surface(
         shape = shape,
         color = if (glass != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 0.dp,
         tonalElevation = if (glass != null) 0.dp else 2.dp,
         border = if (glass != null) BorderStroke(
             1.dp,
