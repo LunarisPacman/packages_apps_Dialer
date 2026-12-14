@@ -117,7 +117,10 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
     override fun onActivityCreate(saveInstanceState: Bundle?) {
         activity.supportActionBar?.hide()
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        activity.window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
         floatingBarBlur = PreferenceManager.getDefaultSharedPreferences(activity)
             .getBoolean("floating_bar_blur", false)
         compactFloatingBar = PreferenceManager.getDefaultSharedPreferences(activity)
