@@ -20,21 +20,29 @@ package com.android.dialer.expressive
 
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.provider.CallLog.Calls
 import android.view.View
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import com.android.dialer.R
+import com.android.dialer.callbackreminder.CallbackReminderSheet
+import com.android.dialer.callbackreminder.CallbackReminders
 import com.android.incallui.answer.protocol.*
 import com.android.incallui.call.CallList
 import com.android.incallui.call.state.DialerCallState
@@ -45,6 +53,7 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
     private lateinit var answerDelegate: AnswerScreenDelegate
     private var responses by mutableStateOf<List<String>>(emptyList())
     private var showResponses by mutableStateOf(false)
+    private var showReminder by mutableStateOf(false)
     private var takingAction by mutableStateOf(false)
     private var answerScreenReady by mutableStateOf(false)
     private var incomingCallStyle by mutableStateOf(INCOMING_CALL_STYLE_DEFAULT)
@@ -69,6 +78,7 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
     override fun onDestroyView() {
         answerScreenReady = false
         showResponses = false
+        showReminder = false
         responses = emptyList()
         if (allowAnswerAndRelease()) answerDelegate.onAnswerAndReleaseButtonDisabled()
         answerDelegate.onAnswerScreenUnready()
@@ -83,7 +93,7 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
         val call = CallList.getInstance().getCallById(getCallId()) ?: return false
         return isIncomingState(call.state)
     }
-    private fun canTakeAction() = answerScreenReady && !takingAction && !showResponses && hasIncomingCall()
+    private fun canTakeAction() = answerScreenReady && !takingAction && !showResponses && !showReminder && hasIncomingCall()
     private fun answerCall() {
         if (!canTakeAction()) return
         takingAction = true
@@ -117,6 +127,21 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
         takingAction = true
         answerDelegate.onRejectCallWithMessage(response)
     }
+    private fun canRemind() = primaryInfoState.numberPresentation() == Calls.PRESENTATION_ALLOWED &&
+        CallbackReminders.canRemind(requireContext(), primaryInfoState.number())
+    private fun openReminder() {
+        if (!canTakeAction() || !canRemind()) return
+        showReminder = true
+    }
+    private fun rejectWithReminder(time: Long) {
+        if (!answerScreenReady || takingAction || !showReminder || !hasIncomingCall()) return
+        showReminder = false
+        takingAction = true
+        val context = requireContext()
+        CallbackReminders.showConfirmation(context, CallbackReminders.schedule(context,
+            primaryInfoState.number().orEmpty(), primaryInfoState.name().orEmpty(), time))
+        answerDelegate.onReject()
+    }
     @Composable
     override fun CallGestureContainer(content: @Composable () -> Unit) {
         if (incomingCallStyle == INCOMING_CALL_STYLE_IOS) {
@@ -146,80 +171,9 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
         val showReply = responses.isNotEmpty()
         val showVoicemail = voicemailEnabled && incomingCallStyle != INCOMING_CALL_STYLE_IOS
         val callerStyle = rememberCallerScreenStyle()
-        val isNosRedesign = callerStyle == CALLER_STYLE_NOS_REDESIGN
-        val isColorOs17 = callerStyle == CALLER_STYLE_COLOROS17
-        val isOneUi9 = callerStyle == CALLER_STYLE_ONEUI9
-
-        val actionButtonColors = when {
-            isNosRedesign -> ButtonDefaults.filledTonalButtonColors(
-                containerColor = androidx.compose.ui.graphics.Color(0xFF242424).copy(alpha = 0.85f),
-                contentColor = androidx.compose.ui.graphics.Color.White
-            )
-            isColorOs17 -> ButtonDefaults.filledTonalButtonColors(
-                containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.15f),
-                contentColor = androidx.compose.ui.graphics.Color.White
-            )
-            isOneUi9 -> ButtonDefaults.filledTonalButtonColors(
-                containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
-                contentColor = androidx.compose.ui.graphics.Color.White
-            )
-            else -> ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        val actionButtonBorder = when {
-            isNosRedesign -> androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f))
-            isColorOs17 -> androidx.compose.foundation.BorderStroke(1.1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f))
-            isOneUi9 -> androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.20f))
-            else -> null
-        }
-
-        if (showReply || showVoicemail) {
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showReply) {
-                    FilledTonalButton(
-                        onClick = ::openResponses,
-                        enabled = actionsEnabled,
-                        modifier = Modifier.height(48.dp),
-                        shape = CircleShape,
-                        border = actionButtonBorder,
-                        colors = actionButtonColors,
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
-                    ) {
-                        Symbol(DialerSymbol.Message, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(R.string.expressive_reply),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                if (showVoicemail) {
-                    FilledTonalButton(
-                        onClick = ::answerAsVoicemail,
-                        enabled = actionsEnabled,
-                        modifier = Modifier.height(48.dp),
-                        shape = CircleShape,
-                        border = actionButtonBorder,
-                        colors = actionButtonColors,
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
-                    ) {
-                        Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(R.string.expressive_voicemail),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+        val showRemind = remember(primaryInfoState) { canRemind() }
+        if (showReply || showVoicemail || showRemind) {
+            AnswerActionRow(showReply, showVoicemail, showRemind, actionsEnabled, callerStyle)
         }
         if (incomingCallStyle == INCOMING_CALL_STYLE_IOS) IncomingCallButtons(
             enabled = actionsEnabled, onAnswer = ::answerCall, onReject = ::rejectCall,
@@ -232,6 +186,10 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
         }
         if (takingAction) Text(stringResource(R.string.expressive_connecting), Modifier.padding(8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite })
+        if (showReminder) CallbackReminderSheet(
+            primaryInfoState.name()?.takeIf { it.isNotBlank() } ?: primaryInfoState.number().orEmpty(),
+            pending = null, declinesCall = true, onPick = ::rejectWithReminder,
+            onCancelReminder = {}, onDismiss = { showReminder = false })
         if (showResponses) DialerModalBottomSheet(onDismissRequest = { showResponses = false }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 Text(
@@ -263,6 +221,100 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
             }
         }
     }
+    @Composable
+    private fun AnswerActionRow(
+        showReply: Boolean, showVoicemail: Boolean, showRemind: Boolean, enabled: Boolean,
+        callerStyle: String
+    ) {
+        val containerColor = when (callerStyle) {
+            CALLER_STYLE_NOS_REDESIGN -> Color(0xFF242424).copy(alpha = 0.85f)
+            CALLER_STYLE_COLOROS17 -> Color.White.copy(alpha = 0.15f)
+            CALLER_STYLE_ONEUI9 -> Color.White.copy(alpha = 0.18f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+        val contentColor = when (callerStyle) {
+            CALLER_STYLE_NOS_REDESIGN, CALLER_STYLE_COLOROS17, CALLER_STYLE_ONEUI9 -> Color.White
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+        val border = when (callerStyle) {
+            CALLER_STYLE_NOS_REDESIGN -> BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            CALLER_STYLE_COLOROS17 -> BorderStroke(1.1.dp, Color.White.copy(alpha = 0.25f))
+            CALLER_STYLE_ONEUI9 -> BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
+            else -> null
+        }
+        val buttonColors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        )
+        val reply = stringResource(R.string.expressive_reply)
+        val shortReply = stringResource(R.string.callback_reminder_short_reply)
+        val voicemail = stringResource(R.string.expressive_voicemail)
+        val remind = stringResource(R.string.callback_reminder_remind_me)
+        val textMeasurer = rememberTextMeasurer()
+        val textStyle = MaterialTheme.typography.labelLarge
+        BoxWithConstraints(Modifier.padding(top = 8.dp)) {
+            val density = LocalDensity.current
+            val (compactReply, compactRemind) = remember(maxWidth, density, textStyle, showReply, showVoicemail,
+                showRemind, reply, voicemail, remind) {
+                fun buttonWidth(label: String) = with(density) {
+                    textMeasurer.measure(label, textStyle, maxLines = 1).size.width.toDp()
+                } + 60.dp
+                fun fits(remindWidth: Dp): Boolean {
+                    val widths = listOfNotNull(
+                        if (showReply) buttonWidth(reply) else null,
+                        if (showVoicemail) buttonWidth(voicemail) else null,
+                        remindWidth
+                    )
+                    return widths.fold(10.dp * (widths.size - 1)) { total, width -> total + width } <= maxWidth
+                }
+                when {
+                    !showRemind || fits(buttonWidth(remind)) -> false to false
+                    fits(48.dp) -> false to true
+                    else -> true to true
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showReply) AnswerActionButton(DialerSymbol.Message, if (compactReply) shortReply else reply,
+                    enabled, ::openResponses, buttonColors, border)
+                if (showVoicemail) AnswerActionButton(DialerSymbol.Voicemail, voicemail, enabled, ::answerAsVoicemail,
+                    buttonColors, border, if (showRemind) Modifier.weight(1f, fill = false) else Modifier)
+                if (showRemind && compactRemind) FilledTonalIconButton(
+                    onClick = ::openReminder,
+                    enabled = enabled,
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = containerColor,
+                        contentColor = contentColor
+                    )
+                ) { Symbol(DialerSymbol.Bell, remind, Modifier.size(18.dp)) }
+                else if (showRemind) AnswerActionButton(DialerSymbol.Bell, remind, enabled, ::openReminder,
+                    buttonColors, border)
+            }
+        }
+    }
+    @Composable
+    private fun AnswerActionButton(
+        symbol: DialerSymbol, label: String, enabled: Boolean, onClick: () -> Unit,
+        colors: ButtonColors, border: BorderStroke?, modifier: Modifier = Modifier
+    ) {
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.height(48.dp),
+            shape = CircleShape,
+            colors = colors,
+            border = border,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+            Symbol(symbol, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
     override fun getCallId(): String = requireArguments().getString("call_id")!!
     override fun isRttCall() = false
     override fun isVideoCall() = false
@@ -275,10 +327,16 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
     }
     override fun setCallState(primaryCallState: PrimaryCallState) {
         super.setCallState(primaryCallState)
-        if (!hasIncomingCall()) showResponses = false
+        if (!hasIncomingCall()) {
+            showResponses = false
+            showReminder = false
+        }
     }
-    override fun hasPendingDialogs() = showResponses
-    override fun dismissPendingDialogs() { showResponses = false }
+    override fun hasPendingDialogs() = showResponses || showReminder
+    override fun dismissPendingDialogs() {
+        showResponses = false
+        showReminder = false
+    }
     override fun getAnswerScreenFragment(): Fragment = this
     companion object {
         private const val INCOMING_CALL_STYLE = "incoming_call_style"

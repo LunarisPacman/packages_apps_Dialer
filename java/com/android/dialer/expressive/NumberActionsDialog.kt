@@ -62,6 +62,7 @@ internal fun NumberActionsDialog(
     onPhoto: () -> Unit, onRemovePhoto: () -> Unit,
     onBackground: () -> Unit = {}, onRemoveBackground: () -> Unit = {},
     onRecordings: () -> Unit,
+    onRemind: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -77,6 +78,7 @@ internal fun NumberActionsDialog(
     }
     val photoState = rememberCallerPhotoState(number, 512, name = name)
     val photo = photoState.image
+    val remindLabel = stringResource(R.string.callback_reminder_remind_me_to_call)
     val whatsappLabel = stringResource(R.string.expressive_whatsapp_message)
     val recordingsLabel = stringResource(R.string.expressive_call_recording)
     val copyLabel = stringResource(R.string.expressive_copy_number)
@@ -94,6 +96,7 @@ internal fun NumberActionsDialog(
     val whatsappCallLabel = stringResource(R.string.expressive_whatsapp_call)
     val whatsappVideoLabel = stringResource(R.string.expressive_whatsapp_video_call)
     val secondaryActions = buildList {
+        if (onRemind != null) add(SheetActionItem(DialerSymbol.Bell, remindLabel, onClick = onRemind))
         if (onWhatsAppCall != null) {
             add(SheetActionItem(DialerSymbol.Phone, whatsappCallLabel, onClick = onWhatsAppCall))
         }

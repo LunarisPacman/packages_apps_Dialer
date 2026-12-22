@@ -20,6 +20,8 @@ package com.android.dialer.expressive
 
 import android.provider.CallLog.Calls
 import android.content.Intent
+import com.android.dialer.callbackreminder.CallbackReminderSheet
+import com.android.dialer.callbackreminder.CallbackReminders
 import com.android.dialer.voip.rememberVoipContactOpener
 import com.android.dialer.voip.rememberVoipContactCaller
 import com.android.dialer.voip.rememberVoipContactMessenger
@@ -95,6 +97,7 @@ fun DialerHome(
     var recent by remember { mutableStateOf<RecentCallGroup?>(null) }
     var delete by remember { mutableStateOf<RecentCallGroup?>(null) }
     var history by remember { mutableStateOf<RecentCall?>(null) }
+    var remind by remember { mutableStateOf<RecentCall?>(null) }
     var recordingNumber by rememberSaveable { mutableStateOf<String?>(null) }
     var recordingName by rememberSaveable { mutableStateOf("") }
     fun showRecordings(name: String, number: String) {
@@ -442,6 +445,7 @@ fun DialerHome(
             onEdit = { recent = null; if (contact != null) onEditContact(contact) else onAddContact(selected.number) },
             onPhoto = { onPhoto(selected.number) }, onRemovePhoto = { onRemovePhoto(selected.number) },
             onBackground = { onBackground(selected.number) }, onRemoveBackground = { onRemoveBackground(selected.number) },
+            onRemind = { recent = null; remind = selected },
             onRecordings = { showRecordings(selected.name.ifBlank { selected.number }, selected.number) },
             onDelete = { delete = selectedGroup; recent = null })
         else if (selected.voipPackage != null) NumberActionsDialog(selected.displayName(), resolvedNumber.ifBlank { selected.name }, contact?.starred == true, contact != null,
@@ -460,6 +464,18 @@ fun DialerHome(
             text = { Text(selected.typeLabel()) }, confirmButton = {
                 TextButton(onClick = { delete = selectedGroup; recent = null }) { Text(stringResource(R.string.expressive_delete_history)) }
             }, dismissButton = { TextButton(onClick = { recent = null }) { Text(stringResource(R.string.expressive_cancel)) } })
+    }
+    remind?.let { selected ->
+        val name = selected.displayName()
+        CallbackReminderSheet(name,
+            remember(selected) { CallbackReminders.findPending(context, selected.number) },
+            onPick = { time ->
+                CallbackReminders.showConfirmation(context,
+                    CallbackReminders.schedule(context, selected.number, name, time))
+                remind = null
+            },
+            onCancelReminder = { CallbackReminders.cancelForNumber(context, selected.number); remind = null },
+            onDismiss = { remind = null })
     }
     delete?.let { selected -> AlertDialog(onDismissRequest = { delete = null },
         title = { Text(stringResource(R.string.expressive_delete_call)) },
