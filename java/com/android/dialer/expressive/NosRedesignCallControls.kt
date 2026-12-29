@@ -208,17 +208,11 @@ internal fun NosRedesignEndCallButton(
                         Modifier.dialerGlass(glassBackdrop, shape = RoundedCornerShape(height / 2))
                     } else Modifier
                 )
-                .combinedClickable(
+                .clickable(
                     interactionSource = interaction,
                     indication = null,
                     enabled = enabled,
                     role = Role.Button,
-                    onLongClick = onLongClick?.let { longClick ->
-                        {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            longClick()
-                        }
-                    },
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onClick()
