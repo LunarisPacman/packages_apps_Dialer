@@ -22,8 +22,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -452,7 +454,9 @@ internal fun Material3CallerAvatar(
     modifier: Modifier = Modifier,
     fallbackPhotoResId: Int = 0,
     ringing: Boolean = false,
-    connecting: Boolean = false
+    connecting: Boolean = false,
+    active: Boolean = false,
+    held: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val painter = when {
@@ -462,6 +466,38 @@ internal fun Material3CallerAvatar(
     }
     val cookieShape = MaterialShapes.Cookie9Sided.toShape()
     val animateBacking = ringing || connecting
+
+    // Smooth choreographed entrance + state-driven presence (dims & shrinks slightly when on hold)
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    var connectPulse by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (active) {
+            connectPulse = true
+            kotlinx.coroutines.delay(240)
+            connectPulse = false
+        }
+    }
+    val heroScale by animateFloatAsState(
+        targetValue = when {
+            !entered -> 0.86f
+            held -> 0.92f
+            connectPulse -> 1.05f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = 360f),
+        label = "m3_avatar_hero_scale"
+    )
+    val heroAlpha by animateFloatAsState(
+        targetValue = when {
+            !entered -> 0f
+            held -> 0.62f
+            else -> 1f
+        },
+        animationSpec = tween(260),
+        label = "m3_avatar_hero_alpha"
+    )
+
     val infiniteTransition = rememberInfiniteTransition(label = "m3_avatar_motion")
     val backingRotation by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -473,10 +509,10 @@ internal fun Material3CallerAvatar(
         label = "m3_avatar_spin"
     )
     val backingScale by infiniteTransition.animateFloat(
-        initialValue = 0.98f,
+        initialValue = 0.97f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
+            animation = tween(1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "m3_avatar_breathe"
@@ -484,7 +520,11 @@ internal fun Material3CallerAvatar(
 
     RingingAvatarHalo(
         ringing = ringing,
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            scaleX = heroScale
+            scaleY = heroScale
+            alpha = heroAlpha
+        },
         haloColor = colors.primary
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -500,8 +540,12 @@ internal fun Material3CallerAvatar(
                         }
                     },
                 shape = cookieShape,
-                color = colors.primaryContainer.copy(alpha = 0.42f),
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.18f))
+                color = if (held) colors.tertiaryContainer.copy(alpha = 0.40f)
+                else colors.primaryContainer.copy(alpha = 0.42f),
+                border = BorderStroke(
+                    1.dp,
+                    if (held) colors.tertiary.copy(alpha = 0.24f) else colors.primary.copy(alpha = 0.18f)
+                )
             ) {}
 
             // Upright scalloped portrait

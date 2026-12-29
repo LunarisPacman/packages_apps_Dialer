@@ -351,26 +351,21 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             if (material3 && customBackground == null) {
                                 val isDialingOrConnecting = DialerCallState.isDialing(primaryCallState.state()) ||
                                     primaryCallState.state() == DialerCallState.CONNECTING
+                                val isActiveCall = primaryCallState.state() == DialerCallState.ACTIVE
                                 Spacer(Modifier.height(if (compactIdentity) 6.dp else 18.dp))
                                 Material3CallerAvatar(
                                     photo,
                                     Modifier.size(if (compactIdentity) 92.dp else 184.dp),
                                     fallbackPhotoResId,
                                     ringing = answering,
-                                    connecting = isDialingOrConnecting
+                                    connecting = isDialingOrConnecting,
+                                    active = isActiveCall,
+                                    held = held || primaryCallState.state() == DialerCallState.ONHOLD
                                 )
                                 Spacer(Modifier.height(if (compactIdentity) 12.dp else 24.dp))
                                 CallerNameAndNumber(name, number, compactIdentity)
                                 Spacer(Modifier.height(14.dp))
-                                CallStatus(isVoicemail = isVoicemailActive)
-                                if (isDialingOrConnecting) {
-                                    Spacer(Modifier.height(12.dp))
-                                    LinearWavyProgressIndicator(
-                                        modifier = Modifier.width(96.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    )
-                                }
+                                CallStatus(isVoicemail = isVoicemailActive, material3 = true)
                             } else if (!fullScreenCaller) {
                                 RingingAvatarHalo(
                                     ringing = answering,
@@ -818,7 +813,12 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
     @Composable
     protected open fun CallGestureContainer(content: @Composable () -> Unit) { content() }
     @Composable
-    private fun CallStatus(hyperOs: Boolean = false, nosRedesign: Boolean = false, isVoicemail: Boolean = false) {
+    private fun CallStatus(
+        hyperOs: Boolean = false,
+        nosRedesign: Boolean = false,
+        isVoicemail: Boolean = false,
+        material3: Boolean = false
+    ) {
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(primaryCallState.state(), primaryCallState.connectTimeMillis()) {
             while (primaryCallState.state() == DialerCallState.ACTIVE) { now = System.currentTimeMillis(); delay(1000) }
@@ -838,6 +838,24 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val isIncoming = primaryCallState.state() == DialerCallState.INCOMING ||
             primaryCallState.state() == DialerCallState.CALL_WAITING
         val isActiveOrRecording = primaryCallState.state() == DialerCallState.ACTIVE || recording
+        if (material3) {
+            val isConnecting = DialerCallState.isDialing(primaryCallState.state()) ||
+                primaryCallState.state() == DialerCallState.CONNECTING
+            Material3StatusRow(
+                statusText = status,
+                isActive = primaryCallState.state() == DialerCallState.ACTIVE,
+                isConnecting = isConnecting,
+                isIncoming = isIncoming,
+                isHeld = held || primaryCallState.state() == DialerCallState.ONHOLD,
+                isMuted = audio?.isMuted == true,
+                isRecording = recording,
+                isVoicemail = isVoicemail,
+                recordingDurationText = if (recording && recordingDuration > 0L) {
+                    DateUtils.formatElapsedTime(recordingDuration / 1000)
+                } else ""
+            )
+            return
+        }
         val pulseTransition = rememberInfiniteTransition(label = "call status pulse")
         val dotAlpha by pulseTransition.animateFloat(
             initialValue = 1f,

@@ -23,6 +23,7 @@ package com.android.dialer.expressive
 
 import android.telecom.CallAudioState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -31,11 +32,16 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -49,6 +55,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,14 +64,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -87,6 +98,213 @@ import com.android.incallui.incall.protocol.InCallButtonIds.*
 internal enum class Material3TilePosition { Start, Middle, End, Single }
 
 @Composable
+internal fun Material3StatusRow(
+    statusText: String,
+    isActive: Boolean,
+    isConnecting: Boolean,
+    isIncoming: Boolean,
+    isHeld: Boolean,
+    isMuted: Boolean,
+    isRecording: Boolean,
+    isVoicemail: Boolean,
+    recordingDurationText: String = ""
+) {
+    val colors = MaterialTheme.colorScheme
+    val pillBg by animateColorAsState(
+        targetValue = when {
+            isVoicemail -> Color(0xFF5E35B1)
+            isRecording -> colors.errorContainer
+            isHeld -> colors.tertiaryContainer
+            isActive -> colors.primaryContainer
+            else -> colors.secondaryContainer
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "m3_status_bg"
+    )
+    val pillFg by animateColorAsState(
+        targetValue = when {
+            isVoicemail -> Color.White
+            isRecording -> colors.onErrorContainer
+            isHeld -> colors.onTertiaryContainer
+            isActive -> colors.onPrimaryContainer
+            else -> colors.onSecondaryContainer
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "m3_status_fg"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = pillBg,
+                contentColor = pillFg
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    when {
+                        isVoicemail -> Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(16.dp))
+                        isHeld -> Symbol(DialerSymbol.Pause, modifier = Modifier.size(16.dp))
+                        isActive || isRecording -> Material3CadenceBars(
+                            color = if (isRecording) colors.error else pillFg
+                        )
+                        isIncoming -> {
+                            val pulse = rememberInfiniteTransition(label = "m3_incoming_dot")
+                            val dotAlpha by pulse.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 0.3f,
+                                animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+                                label = "m3_incoming_dot_alpha"
+                            )
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .alpha(dotAlpha)
+                                    .background(AnswerGreen, CircleShape)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (isRecording && recordingDurationText.isNotBlank() && isActive) {
+                            "$statusText · $recordingDurationText"
+                        } else {
+                            statusText
+                        },
+                        style = MaterialTheme.typography.labelLargeEmphasized.copy(
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+            }
+
+            // Live muted state chip — appears smoothly so mute status is always unmistakable
+            AnimatedVisibility(
+                visible = isMuted && !isIncoming,
+                enter = fadeIn(tween(180)) + expandHorizontally(spring(0.75f, 420f)) + scaleIn(initialScale = 0.85f),
+                exit = fadeOut(tween(140)) + shrinkHorizontally(spring(0.85f, 450f)) + scaleOut(targetScale = 0.85f)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.errorContainer,
+                    contentColor = colors.onErrorContainer
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Symbol(DialerSymbol.MicOff, modifier = Modifier.size(15.dp))
+                        Text(
+                            stringResource(R.string.expressive_mute),
+                            style = MaterialTheme.typography.labelMediumEmphasized
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = isConnecting,
+            enter = fadeIn(tween(220)) + expandVertically(),
+            exit = fadeOut(tween(180)) + shrinkVertically()
+        ) {
+            LinearWavyProgressIndicator(
+                modifier = Modifier.width(104.dp),
+                color = colors.primary,
+                trackColor = colors.primaryContainer.copy(alpha = 0.45f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun Material3CadenceBars(color: Color) {
+    val transition = rememberInfiniteTransition(label = "m3_cadence_bars")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(480, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bar1"
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.3f,
+        animationSpec = infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bar2"
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bar3"
+    )
+    Row(
+        modifier = Modifier.height(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(bar1, bar2, bar3).forEach { fraction ->
+            Box(
+                Modifier
+                    .width(2.5.dp)
+                    .height(12.dp * fraction)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RowScope.Material3ConnectedCallButton(
+    symbol: DialerSymbol,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    isRecording: Boolean = false,
+    isHold: Boolean = false,
+    position: Material3TilePosition = Material3TilePosition.Single,
+    onLongClick: (() -> Unit)? = null
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // Signature Material 3 Expressive connected-group horizontal weight flex:
+    // pressed or selected tile expands slightly while siblings smoothly yield.
+    val flexWeight by animateFloatAsState(
+        targetValue = when {
+            enabled && pressed -> 1.12f
+            selected -> 1.07f
+            else -> 1f
+        },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3_connected_weight"
+    )
+    Material3CallButton(
+        symbol = symbol,
+        label = label,
+        onClick = onClick,
+        modifier = Modifier.weight(flexWeight),
+        enabled = enabled,
+        selected = selected,
+        isRecording = isRecording,
+        isHold = isHold,
+        position = position,
+        onLongClick = onLongClick,
+        interactionSource = interaction
+    )
+}
+
+@Composable
 internal fun Material3CallButton(
     symbol: DialerSymbol,
     label: String,
@@ -97,10 +315,11 @@ internal fun Material3CallButton(
     isRecording: Boolean = false,
     isHold: Boolean = false,
     position: Material3TilePosition = Material3TilePosition.Single,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null
 ) {
     val haptic = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val colors = MaterialTheme.colorScheme
     val monochromeActive = selected && LocalMonochromeTheme.current
@@ -361,9 +580,26 @@ internal fun Material3CallControls(
 ) {
     val colors = MaterialTheme.colorScheme
     val audioDisplay = audioRouteButtonDisplay(audio, preferSpeakerWhenIdle = true)
+    var dockEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { dockEntered = true }
+    val dockOffsetY by animateDpAsState(
+        targetValue = if (dockEntered) 0.dp else 36.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+        label = "m3_dock_enter_y"
+    )
+    val dockAlpha by animateFloatAsState(
+        targetValue = if (dockEntered) 1f else 0f,
+        animationSpec = tween(220),
+        label = "m3_dock_enter_alpha"
+    )
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                translationY = dockOffsetY.toPx()
+                alpha = dockAlpha
+            },
         shape = RoundedCornerShape(36.dp),
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
@@ -389,24 +625,22 @@ internal fun Material3CallControls(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = audioDisplay.symbol,
                             label = stringResource(audioDisplay.labelRes),
                             onClick = onSpeakerClick,
                             onLongClick = onSpeakerLongClick,
                             enabled = isControlEnabled(BUTTON_AUDIO),
                             selected = audioDisplay.selected,
-                            position = Material3TilePosition.Start,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.Start
                         )
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = DialerSymbol.Phone,
                             label = stringResource(R.string.local_voicemail_pick_up),
                             onClick = onPickupVoicemail,
                             enabled = true,
                             selected = true,
-                            position = Material3TilePosition.End,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.End
                         )
                     }
                     Material3EndCallButton(
@@ -422,74 +656,68 @@ internal fun Material3CallControls(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Row 1: Connected primary quick toggles
+                    // Row 1: Connected primary quick toggles with expressive weight flex
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = audioDisplay.symbol,
                             label = stringResource(audioDisplay.labelRes),
                             onClick = onSpeakerClick,
                             onLongClick = onSpeakerLongClick,
                             enabled = isControlEnabled(BUTTON_AUDIO),
                             selected = audioDisplay.selected,
-                            position = Material3TilePosition.Start,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.Start
                         )
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = if (audio?.isMuted == true) DialerSymbol.MicOff else DialerSymbol.Mic,
                             label = stringResource(R.string.expressive_mute),
                             onClick = { clickControl(BUTTON_MUTE) },
                             enabled = isControlEnabled(BUTTON_MUTE),
                             selected = audio?.isMuted == true,
-                            position = Material3TilePosition.Middle,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.Middle
                         )
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = DialerSymbol.Keypad,
                             label = stringResource(R.string.expressive_keypad),
                             onClick = onDialpadClick,
                             enabled = isControlEnabled(BUTTON_DIALPAD),
                             selected = dialpad,
-                            position = Material3TilePosition.End,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.End
                         )
                     }
 
-                    // Row 2: Connected secondary controls
+                    // Row 2: Connected secondary controls with expressive weight flex
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = DialerSymbol.Pause,
                             label = stringResource(R.string.expressive_hold),
                             onClick = { clickControl(BUTTON_HOLD) },
                             enabled = isControlEnabled(BUTTON_HOLD),
                             selected = held,
                             isHold = true,
-                            position = Material3TilePosition.Start,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.Start
                         )
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = DialerSymbol.Record,
                             label = stringResource(R.string.expressive_record),
                             onClick = { clickControl(BUTTON_RECORD_CALL) },
                             enabled = isControlEnabled(BUTTON_RECORD_CALL),
                             selected = recording,
                             isRecording = recording,
-                            position = Material3TilePosition.Middle,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.Middle
                         )
-                        Material3CallButton(
+                        Material3ConnectedCallButton(
                             symbol = DialerSymbol.More,
                             label = stringResource(R.string.expressive_more),
                             onClick = onMoreClick,
                             enabled = true,
                             selected = showMore,
-                            position = Material3TilePosition.End,
-                            modifier = Modifier.weight(1f)
+                            position = Material3TilePosition.End
                         )
                     }
 
