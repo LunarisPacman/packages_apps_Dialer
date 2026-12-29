@@ -170,6 +170,7 @@ fun DialerHome(
         if (query.isBlank() || activeFilter != RecentsFilter.ALL || !data.contactsAllowed) emptyList()
         else searchPeople(data.people, query)
     }
+    val pendingReminders = rememberPendingCallbackReminders()
     val glassBackdrop = rememberDialerGlassBackdrop()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -497,6 +498,26 @@ fun DialerHome(
                                         onMessage = { dismissSearchInput(); onMessage(dialableQuery) },
                                         onWhatsApp = { dismissSearchInput(); onWhatsApp(dialableQuery) },
                                         onSave = { dismissSearchInput(); onAddContact(dialableQuery) }
+                                    )
+                                }
+                            }
+                            if (query.isBlank() && activeFilter == RecentsFilter.ALL && pendingReminders.isNotEmpty()) {
+                                item(key = "callback_reminders_banner") {
+                                    CallbackRemindersBanner(
+                                        reminders = pendingReminders,
+                                        onCall = { reminder ->
+                                            CallbackReminders.cancel(context, reminder)
+                                            placeCall(reminder.number)
+                                        },
+                                        onSnooze = { reminder ->
+                                            CallbackReminders.showConfirmation(
+                                                context,
+                                                CallbackReminders.snooze(context, reminder)
+                                            )
+                                        },
+                                        onCancel = { reminder ->
+                                            CallbackReminders.cancel(context, reminder)
+                                        }
                                     )
                                 }
                             }

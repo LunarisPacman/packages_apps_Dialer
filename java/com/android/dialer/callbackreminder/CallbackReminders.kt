@@ -59,6 +59,29 @@ object CallbackReminders {
         return matching(context, number).firstOrNull { it.time > now }
     }
 
+    fun listPending(context: Context): List<CallbackReminder> {
+        if (!UserManagerCompat.isUserUnlocked(context)) return emptyList()
+        return all(context).sortedBy { it.time }
+    }
+
+    fun registerListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        if (UserManagerCompat.isUserUnlocked(context)) {
+            preferences(context).registerOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    fun unregisterListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        if (UserManagerCompat.isUserUnlocked(context)) {
+            preferences(context).unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
     fun cancelForNumber(context: Context, number: String) {
         if (!canRemind(context, number)) return
         matching(context, number).forEach { cancel(context, it) }
@@ -83,7 +106,7 @@ object CallbackReminders {
             formatTime(context, reminder.time)), Toast.LENGTH_LONG).show()
     }
 
-    internal fun formatTime(context: Context, time: Long): String = DateUtils.formatDateTime(context, time,
+    fun formatTime(context: Context, time: Long): String = DateUtils.formatDateTime(context, time,
         if (DateUtils.isToday(time)) DateUtils.FORMAT_SHOW_TIME
         else DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_WEEKDAY or
             DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)

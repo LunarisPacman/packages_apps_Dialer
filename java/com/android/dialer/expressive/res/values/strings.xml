@@ -122,6 +122,9 @@
     <string name="expressive_select_all">Select all</string>
     <string name="expressive_delete_selected_title">Delete selected calls?</string>
     <string name="expressive_delete_selected_body">%1$d call entries will be removed from your call history.</string>
+    <string name="expressive_reminders_banner_title">Call-back reminders</string>
+    <string name="expressive_reminders_call_now">Call now</string>
+    <string name="expressive_reminders_snooze">Snooze 15m</string>
     <string name="expressive_no_calls">A fresh start</string>
     <string name="expressive_no_calls_body">Your recent calls will appear here.</string>
     <string name="expressive_no_results">Try a different name or number.</string>
