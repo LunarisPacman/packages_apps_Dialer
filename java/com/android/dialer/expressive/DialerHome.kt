@@ -1235,7 +1235,11 @@ fun DetailAction(icon: DialerSymbol, title: String, modifier: Modifier, selected
     }
 }
 @Composable
-fun DialerKeypad(onDigit: (String) -> Unit, onLongDigit: (String) -> Unit = onDigit) {
+fun DialerKeypad(
+    onDigit: (String) -> Unit,
+    onLongDigit: (String) -> Unit = onDigit,
+    speedDialHints: Map<String, String> = emptyMap()
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val tones = rememberDialpadTones()
@@ -1257,6 +1261,7 @@ fun DialerKeypad(onDigit: (String) -> Unit, onLongDigit: (String) -> Unit = onDi
         keys.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (digit, letters) ->
+                    val speedHint = speedDialHints[digit]?.takeIf { it.isNotBlank() }
                     ExpressiveTile(onClick = { triggerKeyHaptic(); tones.play(digit); onDigit(digit) },
                         onLongClick = { triggerKeyHaptic(); tones.play(digit); onLongDigit(digit) },
                         highlightOnPress = true,
@@ -1266,12 +1271,22 @@ fun DialerKeypad(onDigit: (String) -> Unit, onLongDigit: (String) -> Unit = onDi
                         modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(digit, style = MaterialTheme.typography.headlineLargeEmphasized)
-                            Text(
-                                letters.ifBlank { " " },
-                                style = MaterialTheme.typography.labelSmall,
-                                letterSpacing = 1.5.sp,
-                                color = LocalContentColor.current.copy(alpha = .7f)
-                            )
+                            if (speedHint != null) {
+                                Text(
+                                    speedHint,
+                                    style = MaterialTheme.typography.labelSmallEmphasized,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Text(
+                                    letters.ifBlank { " " },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    letterSpacing = 1.5.sp,
+                                    color = LocalContentColor.current.copy(alpha = .7f)
+                                )
+                            }
                         }
                     }
                 }

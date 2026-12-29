@@ -180,9 +180,28 @@ internal fun RecentCallCard(
                         }
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            color = if (call.type == Calls.MISSED_TYPE) colors.error else colors.onSurface)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                name,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                color = if (call.type == Calls.MISSED_TYPE) colors.error else colors.onSurface
+                            )
+                            if (group.calls.size > 1) {
+                                Text(
+                                    "(${group.calls.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (call.type == Calls.MISSED_TYPE) colors.error.copy(alpha = 0.85f)
+                                    else colors.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                         if (call.spamStatus == CarrierCallIdentity.SPAM_CONFIRMED) {
                             ExpressiveStatusBadge(
                                 stringResource(R.string.expressive_confirmed_spam),
@@ -233,9 +252,6 @@ internal fun RecentCallCard(
                                     icon = DialerSymbol.Record
                                 )
                             }
-                            if (group.calls.size > 1) Text(stringResource(R.string.expressive_call_count, group.calls.size),
-                                Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (selectionMode) {

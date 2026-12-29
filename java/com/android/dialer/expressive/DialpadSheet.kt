@@ -145,19 +145,29 @@ internal fun DialpadSheet(
         var oneHandedMode by remember(prefs) {
             mutableStateOf(prefs.getString("dialpad_one_handed_mode", "off") ?: "off")
         }
+        val speedDialHints = remember(speedDial) {
+            speedDial.entries.associate { (key, entry) ->
+                val hint = entry.name.trim().substringBefore(' ').ifBlank { entry.number }.take(8)
+                key.toString() to hint
+            }
+        }
         val keypad: @Composable () -> Unit = {
             val rawKeypad: @Composable () -> Unit = {
-                DialerKeypad(onDigit = { updateInput(replaceDialpadSelection(input, it)) }, onLongDigit = { digit ->
-                    when (digit) {
-                        "0" -> updateInput(replaceDialpadSelection(input, "+"))
-                        "1" -> if (input.text.isEmpty()) onVoicemail() else updateInput(replaceDialpadSelection(input, digit))
-                        else -> {
-                            val key = digit.toInt()
-                            val entry = speedDial[key]
-                            if (entry == null) onSpeedDial(key) else callWithSelectedSim(entry.number)
+                DialerKeypad(
+                    onDigit = { updateInput(replaceDialpadSelection(input, it)) },
+                    onLongDigit = { digit ->
+                        when (digit) {
+                            "0" -> updateInput(replaceDialpadSelection(input, "+"))
+                            "1" -> if (input.text.isEmpty()) onVoicemail() else updateInput(replaceDialpadSelection(input, digit))
+                            else -> {
+                                val key = digit.toInt()
+                                val entry = speedDial[key]
+                                if (entry == null) onSpeedDial(key) else callWithSelectedSim(entry.number)
+                            }
                         }
-                    }
-                })
+                    },
+                    speedDialHints = speedDialHints
+                )
             }
             if (oneHandedMode == "left" || oneHandedMode == "right") {
                 Row(
