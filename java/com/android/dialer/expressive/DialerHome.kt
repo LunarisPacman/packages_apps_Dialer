@@ -34,16 +34,24 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -56,9 +64,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.android.dialer.R
+import kotlin.math.abs
 
 @Composable
 fun DialerHome(
@@ -119,32 +129,57 @@ fun DialerHome(
         if (query.isBlank() || missedOnly || !data.contactsAllowed) emptyList() else searchPeople(data.people, query)
     }
     val glassBackdrop = rememberDialerGlassBackdrop()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    fun dismissSearchInput() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
+    fun placeCall(number: String) {
+        dismissSearchInput()
+        onCall(number)
+    }
     Scaffold(containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp), Alignment.Center) {
-                FloatingDialerBar(
-                    selected = tab,
-                    labels = labels,
-                    onSelect = onTab,
-                    compact = compactFloatingBar,
-                    hiddenItems = hiddenNavItems,
-                    glass = glassBackdrop.takeIf { floatingBarBlur }
-                )
+            AnimatedVisibility(
+                visible = !imeVisible,
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 }
+            ) {
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), Alignment.Center) {
+                    FloatingDialerBar(
+                        selected = tab,
+                        labels = labels,
+                        onSelect = onTab,
+                        compact = compactFloatingBar,
+                        hiddenItems = hiddenNavItems,
+                        glass = glassBackdrop.takeIf { floatingBarBlur }
+                    )
+                }
             }
         }, floatingActionButton = {
-            ExpressiveTile(onClick = { onKeypad(true) }, modifier = Modifier.size(64.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary) {
-                Symbol(DialerSymbol.Keypad, stringResource(R.string.expressive_keypad), Modifier.size(28.dp))
+            AnimatedVisibility(
+                visible = !imeVisible,
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.85f),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.85f)
+            ) {
+                ExpressiveTile(onClick = { onKeypad(true) }, modifier = Modifier.size(64.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary) {
+                    Symbol(DialerSymbol.Keypad, stringResource(R.string.expressive_keypad), Modifier.size(28.dp))
+                }
             }
         }) { padding ->
         val direction = LocalLayoutDirection.current
         val contentInsets = PaddingValues(start = padding.calculateStartPadding(direction),
             top = padding.calculateTopPadding(), end = padding.calculateEndPadding(direction))
         val bottomClearance = padding.calculateBottomPadding()
-        val keyboard = LocalSoftwareKeyboardController.current
-        val focusManager = LocalFocusManager.current
         val lifecycleOwner = LocalView.current.findViewTreeLifecycleOwner()
         DisposableEffect(lifecycleOwner, focusManager, keyboard) {
             val observer = LifecycleEventObserver { _, event ->
@@ -156,10 +191,11 @@ fun DialerHome(
             lifecycleOwner?.lifecycle?.addObserver(observer)
             onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
         }
-        val keyboardScrollConnection = remember(hideKeyboardOnScroll, keyboard) {
+        val keyboardScrollConnection = remember(hideKeyboardOnScroll, keyboard, focusManager) {
             if (!hideKeyboardOnScroll) null else object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                        focusManager.clearFocus(force = true)
                         keyboard?.hide()
                     }
                     return Offset.Zero
@@ -224,6 +260,8 @@ fun DialerHome(
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
                         Symbol(DialerSymbol.Close, stringResource(R.string.expressive_clear))
                     } }, singleLine = true, shape = CircleShape,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { dismissSearchInput() }),
                     colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
@@ -301,13 +339,16 @@ fun DialerHome(
                                             else showRecordings(call.name.ifBlank { call.number }, call.number)
                                         },
                                         onCall = {
+                                            dismissSearchInput()
                                             if (call.voipPackage != null) callVoipContact(call, false)
                                             else onCall(call.number)
                                         },
                                         onWhatsAppCall = { targetCall, video ->
+                                            dismissSearchInput()
                                             callVoipContact(targetCall, video)
                                         },
                                         onWhatsAppMessage = { targetCall ->
+                                            dismissSearchInput()
                                             messageVoipContact(targetCall)
                                         },
                                         onRequestDelete = { delete = group },
@@ -318,9 +359,11 @@ fun DialerHome(
                             }
                             if (recentContactMatches.isNotEmpty()) {
                                 item(key = "search_contacts_label") { SectionLabel(stringResource(R.string.expressive_contacts)) }
-                                items(recentContactMatches, key = { "search_contact_${it.id}:${it.number}" }) { contact ->
-                                    ContactRow(contact, onClick = { person = contact }, onCall = { onCall(contact.number) },
-                                        modifier = Modifier.animateItem())
+                                itemsIndexed(recentContactMatches, key = { _, it -> "search_contact_${it.id}:${it.number}" }) { index, contact ->
+                                    ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
+                                        onCall = { placeCall(contact.number) },
+                                        shape = dialerGroupedShape(index == 0, index == recentContactMatches.lastIndex),
+                                        modifier = Modifier.animateItem(placementSpec = null))
                                 }
                             }
                         } else {
@@ -354,7 +397,7 @@ fun DialerHome(
                                                     Text(contact.name, style = MaterialTheme.typography.titleMediumEmphasized,
                                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    FilledTonalIconButton(onClick = { onCall(contact.number) }) {
+                                                    FilledTonalIconButton(onClick = { placeCall(contact.number) }) {
                                                         Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, contact.name))
                                                     }
                                                 }
@@ -367,37 +410,68 @@ fun DialerHome(
                                 itemsIndexed(contactNameGroups, key = { index, group ->
                                     if (group.name.isNotBlank()) "contact_name:${group.name}" else "unnamed_contact:$index"
                                 }) { index, group ->
-                                    Surface(modifier = Modifier.animateItem(),
-                                        shape = dialerGroupedShape(index == 0, index == contactNameGroups.lastIndex),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                                        Column(Modifier.fillMaxWidth()) {
-                                            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically) {
-                                                ContactAvatar(group.name, number = group.people.first().number)
-                                                Text(group.name, Modifier.weight(1f).padding(horizontal = 12.dp),
-                                                    style = MaterialTheme.typography.titleMediumEmphasized,
-                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            group.people.forEach { contact ->
-                                                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { person = contact },
-                                                    onLongClick = { person = contact }).padding(start = 14.dp, end = 14.dp),
+                                    val shape = dialerGroupedShape(index == 0, index == contactNameGroups.lastIndex)
+                                    if (group.people.size == 1) {
+                                        val contact = group.people.first()
+                                        ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
+                                            onCall = { placeCall(contact.number) },
+                                            shape = shape,
+                                            modifier = Modifier.animateItem(placementSpec = null))
+                                    } else {
+                                        Surface(modifier = Modifier.animateItem(placementSpec = null),
+                                            shape = shape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                            Column(Modifier.fillMaxWidth()) {
+                                                Row(Modifier.fillMaxWidth()
+                                                    .combinedClickable(
+                                                        onClick = { dismissSearchInput(); person = group.people.first() },
+                                                        onLongClick = { dismissSearchInput(); person = group.people.first() }
+                                                    )
+                                                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
                                                     verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(contact.number, Modifier.weight(1f).padding(horizontal = 12.dp),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    IconButton(onClick = { onCall(contact.number) }) {
-                                                        Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, group.name))
+                                                    ContactAvatar(group.name, number = group.people.first().number)
+                                                    Text(group.name, Modifier.weight(1f).padding(horizontal = 12.dp),
+                                                        style = MaterialTheme.typography.titleMediumEmphasized,
+                                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                group.people.forEach { contact ->
+                                                    key(contact.id, contact.number) {
+                                                        SwipeToCallContainer(
+                                                            enabled = contact.number.isNotBlank(),
+                                                            shape = RoundedCornerShape(16.dp),
+                                                            onCall = { placeCall(contact.number) }
+                                                        ) {
+                                                            Row(Modifier.fillMaxWidth()
+                                                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                                                .combinedClickable(
+                                                                    onClick = { dismissSearchInput(); person = contact },
+                                                                    onLongClick = { dismissSearchInput(); person = contact }
+                                                                )
+                                                                .padding(start = 14.dp, end = 14.dp),
+                                                                verticalAlignment = Alignment.CenterVertically) {
+                                                                Text(contact.number, Modifier.weight(1f).padding(horizontal = 12.dp),
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                IconButton(
+                                                                    onClick = { placeCall(contact.number) },
+                                                                    enabled = contact.number.isNotBlank()
+                                                                ) {
+                                                                    Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, group.name))
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
+                                                Spacer(Modifier.height(8.dp))
                                             }
-                                            Spacer(Modifier.height(8.dp))
                                         }
                                     }
                                 }
                             } else itemsIndexed(contacts, key = { _, contact -> "${contact.id}:${contact.number}" }) { index, contact ->
-                                ContactRow(contact, onClick = { person = contact }, onCall = { onCall(contact.number) },
+                                ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
+                                    onCall = { placeCall(contact.number) },
                                     shape = dialerGroupedShape(index == 0, index == contacts.lastIndex),
-                                    modifier = Modifier.animateItem())
+                                    modifier = Modifier.animateItem(placementSpec = null))
                             }
                         }
                     }
@@ -485,21 +559,85 @@ fun DialerHome(
 }
 
 @Composable
+private fun SwipeToCallContainer(
+    enabled: Boolean,
+    shape: Shape,
+    onCall: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val swipe = rememberSpringSwipeState()
+    val currentCall by rememberUpdatedState(onCall)
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxWidth().clip(shape)) {
+        val threshold = with(density) { (maxWidth * .3f).coerceIn(72.dp, 112.dp).toPx() }
+        val direction = swipeDirection(swipe.distance, threshold, positiveEnabled = enabled, negativeEnabled = false)
+        LaunchedEffect(direction) {
+            if (swipe.dragging && direction != 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        val progress = (abs(swipe.offset) / threshold).coerceIn(0f, 1f)
+        val actionScale by animateFloatAsState(if (direction != 0) 1.08f else .9f,
+            MaterialTheme.motionScheme.fastSpatialSpec(), label = "contact swipe feedback")
+        if (progress > 0f && swipe.offset > 0f && enabled) {
+            Surface(
+                Modifier.matchParentSize(),
+                shape = shape,
+                color = AnswerGreen,
+                contentColor = Color.White
+            ) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                    Column(
+                        Modifier.align(AbsoluteAlignment.CenterLeft)
+                            .graphicsLayer { alpha = progress; scaleX = actionScale; scaleY = actionScale }
+                            .clearAndSetSemantics {},
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Symbol(DialerSymbol.Phone)
+                        Text(stringResource(R.string.expressive_call), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .springSwipe(
+                    swipe,
+                    Orientation.Horizontal,
+                    threshold,
+                    enabled = enabled,
+                    positiveEnabled = enabled,
+                    negativeEnabled = false
+                ) { action, velocity ->
+                    swipe.settle(velocity = velocity)
+                    if (action == 1) currentCall()
+                }
+                .graphicsLayer { translationX = swipe.offset }
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun ContactRow(
     contact: Person, onClick: () -> Unit, onCall: () -> Unit,
     shape: Shape = RoundedCornerShape(24.dp), modifier: Modifier = Modifier
 ) {
-    Surface(modifier = modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onClick).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            ContactAvatar(contact.name, number = contact.number)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(contact.name, style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(contact.number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onCall) {
-                Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, contact.name))
+    val canCall = contact.number.isNotBlank()
+    SwipeToCallContainer(enabled = canCall, shape = shape, onCall = onCall, modifier = modifier) {
+        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onClick).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                ContactAvatar(contact.name, number = contact.number)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(contact.name, style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(contact.number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onCall, enabled = canCall) {
+                    Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, contact.name))
+                }
             }
         }
     }
