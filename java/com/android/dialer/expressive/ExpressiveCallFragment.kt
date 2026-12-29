@@ -315,7 +315,13 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             }
                         }, identity = {
                             if (!fullScreenCaller) {
-                                RoundedCallerAvatar(photo, Modifier.size(avatarSize), fallbackPhotoResId)
+                                RingingAvatarHalo(
+                                    ringing = answering,
+                                    modifier = Modifier.size(avatarSize),
+                                    haloColor = MaterialTheme.colorScheme.primary
+                                ) {
+                                    RoundedCallerAvatar(photo, Modifier.fillMaxSize(), fallbackPhotoResId)
+                                }
                                 Spacer(Modifier.height(if (compactIdentity) 12.dp else 20.dp))
                             } else if (nosRedesign) {
                                 CallerNameAndNumber(name, number, compactIdentity, nosRedesign = true)
@@ -332,13 +338,13 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 }
                             } else {
                                 if (customBackground != null) {
-                                    OneUiCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 84.dp), fallbackPhotoResId)
+                                    OneUiCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 84.dp), fallbackPhotoResId, ringing = answering)
                                     Spacer(Modifier.height(14.dp))
                                 } else if (hyperOs) {
-                                    HyperOsCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 76.dp), fallbackPhotoResId)
+                                    HyperOsCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 76.dp), fallbackPhotoResId, ringing = answering)
                                     Spacer(Modifier.height(14.dp))
                                 } else if (oneUi9 || colorOs17) {
-                                    OneUiCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 84.dp), fallbackPhotoResId)
+                                    OneUiCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 84.dp), fallbackPhotoResId, ringing = answering)
                                     Spacer(Modifier.height(14.dp))
                                 }
                                 CallerNameAndNumber(name, number, compactIdentity, hyperOs = hyperOs, oneUi9 = oneUi9 || customBackground != null, colorOs = colorOs17)
@@ -387,7 +393,9 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 }
                             }
                         }, actions = {
-                            if (answering) AnswerActions() else if (colorOs17 || nosRedesign) {
+                            if (answering) AnswerActions(
+                                glassBackdrop = if (colorOs17 || oneUi9 || nosRedesign || customBackground != null) glassBackdrop else null
+                            ) else if (colorOs17 || nosRedesign) {
                                 // ColorOS 17 and NOS-Redesign controls are rendered in the bottom bar
                             } else {
                                 if (isVoicemailActive) {
@@ -690,7 +698,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
             color = if (hyperOs || oneUi9 || colorOs || nosRedesign) LocalContentColor.current.copy(alpha = .76f) else MaterialTheme.colorScheme.onSurfaceVariant)
     }
     @Composable
-    protected open fun AnswerActions() {}
+    protected open fun AnswerActions(glassBackdrop: DialerGlassBackdrop? = null) {}
     @Composable
     protected open fun CallGestureContainer(content: @Composable () -> Unit) { content() }
     @Composable
@@ -711,6 +719,8 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
             else -> primaryCallState.customLabel() ?: stringResource(R.string.expressive_calling)
         }
         if (status.isBlank()) return
+        val isIncoming = primaryCallState.state() == DialerCallState.INCOMING ||
+            primaryCallState.state() == DialerCallState.CALL_WAITING
         val isActiveOrRecording = primaryCallState.state() == DialerCallState.ACTIVE || recording
         val pulseTransition = rememberInfiniteTransition(label = "call status pulse")
         val dotAlpha by pulseTransition.animateFloat(
@@ -740,6 +750,29 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
             return
         }
         if (hyperOs) {
+            if (isIncoming) {
+                val pillForeground = LocalContentColor.current
+                Surface(
+                    shape = CircleShape,
+                    color = pillForeground.copy(alpha = 0.14f),
+                    contentColor = pillForeground,
+                    border = BorderStroke(1.dp, pillForeground.copy(alpha = 0.24f))
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(7.dp)
+                                .alpha(dotAlpha)
+                                .background(AnswerGreen, CircleShape)
+                        )
+                        Text(status, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                return
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -763,7 +796,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                 if (isVoicemail) {
                     Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                } else if (isActiveOrRecording) {
+                } else if (isActiveOrRecording || isIncoming) {
                     Box(
                         Modifier.size(7.dp)
                             .alpha(dotAlpha)

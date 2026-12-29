@@ -18,7 +18,14 @@ package com.android.dialer.expressive
 
 import android.app.WallpaperManager
 import android.content.SharedPreferences
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,12 +41,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.preference.PreferenceManager
@@ -178,26 +190,82 @@ internal fun HyperOsCallerBackground(photo: ImageBitmap?, modifier: Modifier = M
 }
 
 @Composable
+internal fun RingingAvatarHalo(
+    ringing: Boolean,
+    modifier: Modifier = Modifier,
+    haloColor: Color = Color.White,
+    cornerRadius: Dp? = null,
+    content: @Composable () -> Unit
+) {
+    if (!ringing) {
+        Box(modifier, contentAlignment = Alignment.Center) { content() }
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "ringing avatar halo")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ringing avatar phase"
+    )
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val maxExpand = 18.dp.toPx()
+            listOf(phase, (phase + 0.5f) % 1f).forEach { p ->
+                val expand = maxExpand * p
+                val alpha = (1f - p) * (1f - p) * 0.45f
+                if (alpha > 0.005f) {
+                    if (cornerRadius != null) {
+                        val cr = cornerRadius.toPx() + expand * 0.55f
+                        drawRoundRect(
+                            color = haloColor.copy(alpha = alpha),
+                            topLeft = Offset(-expand, -expand),
+                            size = Size(size.width + expand * 2f, size.height + expand * 2f),
+                            cornerRadius = CornerRadius(cr, cr),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                    } else {
+                        drawCircle(
+                            color = haloColor.copy(alpha = alpha),
+                            radius = size.minDimension / 2f + expand,
+                            center = center,
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                    }
+                }
+            }
+        }
+        content()
+    }
+}
+
+@Composable
 internal fun HyperOsCallerAvatar(
     photo: ImageBitmap?,
     modifier: Modifier = Modifier,
-    fallbackPhotoResId: Int = 0
+    fallbackPhotoResId: Int = 0,
+    ringing: Boolean = false
 ) {
     val painter = when {
         photo != null -> remember(photo) { BitmapPainter(photo) }
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    Surface(
-        modifier.shadow(10.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.25f)),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
-    ) {
-        if (painter != null) Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-            Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(.7f))
+    RingingAvatarHalo(ringing = ringing, modifier = modifier, haloColor = Color.White, cornerRadius = 24.dp) {
+        Surface(
+            Modifier.fillMaxSize().shadow(10.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.25f)),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
+        ) {
+            if (painter != null) Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(.7f))
+            }
         }
     }
 }
@@ -243,28 +311,31 @@ internal fun OneUiCallerBackground(photo: ImageBitmap?, modifier: Modifier = Mod
 internal fun OneUiCallerAvatar(
     photo: ImageBitmap?,
     modifier: Modifier = Modifier,
-    fallbackPhotoResId: Int = 0
+    fallbackPhotoResId: Int = 0,
+    ringing: Boolean = false
 ) {
     val painter = when {
         photo != null -> remember(photo) { BitmapPainter(photo) }
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    Surface(
-        modifier.shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f)),
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.20f),
-        contentColor = Color.White,
-        border = BorderStroke(
-            1.5.dp,
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.16f))
+    RingingAvatarHalo(ringing = ringing, modifier = modifier, haloColor = Color.White) {
+        Surface(
+            Modifier.fillMaxSize().shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f)),
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.20f),
+            contentColor = Color.White,
+            border = BorderStroke(
+                1.5.dp,
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.16f))
+                )
             )
-        )
-    ) {
-        if (painter != null) Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-            Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(.6f))
+        ) {
+            if (painter != null) Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(.6f))
+            }
         }
     }
 }
