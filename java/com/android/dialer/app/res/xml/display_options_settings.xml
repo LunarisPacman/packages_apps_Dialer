@@ -119,6 +119,26 @@
       android:defaultValue="true"
       app:iconSpaceReserved="false"/>
 
+  <ListPreference
+      android:key="dialpad_one_handed_mode"
+      android:title="@string/expressive_dialpad_one_handed"
+      android:dialogTitle="@string/expressive_dialpad_one_handed"
+      android:summary="%s"
+      android:entries="@array/expressive_dialpad_one_handed_entries"
+      android:entryValues="@array/expressive_dialpad_one_handed_values"
+      android:defaultValue="off"
+      app:iconSpaceReserved="false"/>
+
+  <ListPreference
+      android:key="dialpad_haptic_style"
+      android:title="@string/expressive_dialpad_haptic_style"
+      android:dialogTitle="@string/expressive_dialpad_haptic_style"
+      android:summary="%s"
+      android:entries="@array/expressive_dialpad_haptic_entries"
+      android:entryValues="@array/expressive_dialpad_haptic_values"
+      android:defaultValue="default"
+      app:iconSpaceReserved="false"/>
+
   <SwitchPreferenceCompat
       android:key="hide_keyboard_on_scroll"
       android:title="@string/hide_keyboard_on_scroll_title"

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.preference.PreferenceManager
 import com.android.dialer.R
 import com.android.dialer.sip.SipAccounts
 import kotlinx.coroutines.awaitCancellation
@@ -139,18 +140,57 @@ internal fun DialpadSheet(
                 }
             }
         }
+        val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+        var oneHandedMode by remember(prefs) {
+            mutableStateOf(prefs.getString("dialpad_one_handed_mode", "off") ?: "off")
+        }
         val keypad: @Composable () -> Unit = {
-            DialerKeypad(onDigit = { updateInput(replaceDialpadSelection(input, it)) }, onLongDigit = { digit ->
-                when (digit) {
-                    "0" -> updateInput(replaceDialpadSelection(input, "+"))
-                    "1" -> if (input.text.isEmpty()) onVoicemail() else updateInput(replaceDialpadSelection(input, digit))
-                    else -> {
-                        val key = digit.toInt()
-                        val entry = speedDial[key]
-                        if (entry == null) onSpeedDial(key) else callWithSelectedSim(entry.number)
+            val rawKeypad: @Composable () -> Unit = {
+                DialerKeypad(onDigit = { updateInput(replaceDialpadSelection(input, it)) }, onLongDigit = { digit ->
+                    when (digit) {
+                        "0" -> updateInput(replaceDialpadSelection(input, "+"))
+                        "1" -> if (input.text.isEmpty()) onVoicemail() else updateInput(replaceDialpadSelection(input, digit))
+                        else -> {
+                            val key = digit.toInt()
+                            val entry = speedDial[key]
+                            if (entry == null) onSpeedDial(key) else callWithSelectedSim(entry.number)
+                        }
+                    }
+                })
+            }
+            if (oneHandedMode == "left" || oneHandedMode == "right") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (oneHandedMode == "right") {
+                        FilledTonalIconButton(
+                            onClick = {
+                                oneHandedMode = "left"
+                                prefs.edit().putString("dialpad_one_handed_mode", "left").apply()
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Symbol(DialerSymbol.Swap, stringResource(R.string.expressive_dialpad_switch_side))
+                        }
+                    }
+                    Box(Modifier.weight(1f)) { rawKeypad() }
+                    if (oneHandedMode == "left") {
+                        FilledTonalIconButton(
+                            onClick = {
+                                oneHandedMode = "right"
+                                prefs.edit().putString("dialpad_one_handed_mode", "right").apply()
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Symbol(DialerSymbol.Swap, stringResource(R.string.expressive_dialpad_switch_side))
+                        }
                     }
                 }
-            })
+            } else {
+                rawKeypad()
+            }
         }
         if (bottomBackspace) {
             Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 24.dp)) {

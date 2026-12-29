@@ -21,6 +21,8 @@ package com.android.dialer.expressive
 import android.provider.CallLog.Calls
 import android.content.Intent
 import android.telecom.PhoneAccountHandle
+import android.view.HapticFeedbackConstants
+import androidx.preference.PreferenceManager
 import com.android.dialer.callbackreminder.CallbackReminderSheet
 import com.android.dialer.callbackreminder.CallbackReminders
 import com.android.dialer.voip.rememberVoipContactOpener
@@ -1234,16 +1236,31 @@ fun DetailAction(icon: DialerSymbol, title: String, modifier: Modifier, selected
 }
 @Composable
 fun DialerKeypad(onDigit: (String) -> Unit, onLongDigit: (String) -> Unit = onDigit) {
+    val context = LocalContext.current
+    val view = LocalView.current
     val tones = rememberDialpadTones()
+    val hapticStyle = remember(context) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .getString("dialpad_haptic_style", "default") ?: "default"
+    }
+    fun triggerKeyHaptic() {
+        when (hapticStyle) {
+            "off" -> Unit
+            "crisp" -> view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            "soft" -> view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            else -> view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+    }
     val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO",
         "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         keys.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (digit, letters) ->
-                    ExpressiveTile(onClick = { tones.play(digit); onDigit(digit) },
-                        onLongClick = { tones.play(digit); onLongDigit(digit) },
+                    ExpressiveTile(onClick = { triggerKeyHaptic(); tones.play(digit); onDigit(digit) },
+                        onLongClick = { triggerKeyHaptic(); tones.play(digit); onLongDigit(digit) },
                         highlightOnPress = true,
+                        performHaptic = false,
                         restingRadius = 52.dp,
                         pressedRadius = 18.dp,
                         modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {

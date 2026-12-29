@@ -254,6 +254,7 @@ fun ExpressiveTile(
     selectedRadius: Dp = 20.dp,
     pressedRadius: Dp = 16.dp,
     shadowElevation: Dp = 0.dp,
+    performHaptic: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     color: Color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -291,7 +292,8 @@ fun ExpressiveTile(
             .combinedClickable(enabled = enabled, interactionSource = interaction,
                 indication = LocalIndication.current, role = Role.Button,
                 onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
+                    if (performHaptic) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
                 }).padding(contentPadding),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             content = content)

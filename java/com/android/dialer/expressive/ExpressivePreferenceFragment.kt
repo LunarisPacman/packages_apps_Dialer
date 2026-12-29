@@ -217,6 +217,8 @@ private fun preferenceSymbol(pref: Preference): DialerSymbol {
         key.contains("floating_bar_blur") -> DialerSymbol.Photo
         key.contains("hidden_nav_items") -> DialerSymbol.More
         key == "bottom_dialpad_backspace" -> DialerSymbol.Backspace
+        key == "dialpad_one_handed_mode" -> DialerSymbol.Keypad
+        key == "dialpad_haptic_style" -> DialerSymbol.Vibrate
         key.contains("hide_keyboard_on_scroll") -> DialerSymbol.Keypad
         key == "group_contacts_by_name" -> DialerSymbol.People
         key.contains("hide_saved_contact") -> DialerSymbol.Lock

@@ -153,6 +153,38 @@
     <string name="expressive_backspace">Delete last digit</string>
     <string name="expressive_bottom_dialpad_backspace">Backspace beside Call</string>
     <string name="expressive_bottom_dialpad_backspace_summary">Move backspace to the bottom of the dialpad and suggestions above the number field to reduce accidental calls</string>
+    <string name="expressive_dialpad_one_handed">One-handed dialpad</string>
+    <string name="expressive_dialpad_one_handed_off">Off (full width)</string>
+    <string name="expressive_dialpad_one_handed_left">Left-handed</string>
+    <string name="expressive_dialpad_one_handed_right">Right-handed</string>
+    <string name="expressive_dialpad_switch_side">Switch dialpad side</string>
+    <string-array name="expressive_dialpad_one_handed_entries">
+        <item>@string/expressive_dialpad_one_handed_off</item>
+        <item>@string/expressive_dialpad_one_handed_left</item>
+        <item>@string/expressive_dialpad_one_handed_right</item>
+    </string-array>
+    <string-array name="expressive_dialpad_one_handed_values" translatable="false">
+        <item>off</item>
+        <item>left</item>
+        <item>right</item>
+    </string-array>
+    <string name="expressive_dialpad_haptic_style">Dialpad haptic feel</string>
+    <string name="expressive_dialpad_haptic_default">Default</string>
+    <string name="expressive_dialpad_haptic_crisp">Crisp click</string>
+    <string name="expressive_dialpad_haptic_soft">Soft tick</string>
+    <string name="expressive_dialpad_haptic_off">Off</string>
+    <string-array name="expressive_dialpad_haptic_entries">
+        <item>@string/expressive_dialpad_haptic_default</item>
+        <item>@string/expressive_dialpad_haptic_crisp</item>
+        <item>@string/expressive_dialpad_haptic_soft</item>
+        <item>@string/expressive_dialpad_haptic_off</item>
+    </string-array>
+    <string-array name="expressive_dialpad_haptic_values" translatable="false">
+        <item>default</item>
+        <item>crisp</item>
+        <item>soft</item>
+        <item>off</item>
+    </string-array>
     <string name="expressive_call">Call</string>
     <string name="expressive_call_person">Call %1$s</string>
     <string name="expressive_message">Message</string>
