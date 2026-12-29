@@ -29,6 +29,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -159,6 +160,7 @@ internal fun OneUiCallButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     symbolModifier: Modifier = Modifier.size(26.dp)
 ) {
     val dark = isSystemInDarkTheme()
@@ -225,15 +227,22 @@ internal fun OneUiCallButton(
                 this.selected = selected
                 contentDescription = label
             }
-            .clickable(
+            .combinedClickable(
                 enabled = enabled,
                 role = Role.Button,
                 interactionSource = interaction,
-                indication = LocalIndication.current
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
+                indication = LocalIndication.current,
+                onLongClick = onLongClick?.let { longClick ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        longClick()
+                    }
+                },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)

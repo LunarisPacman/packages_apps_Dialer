@@ -66,6 +66,7 @@ import androidx.fragment.app.Fragment
 import com.android.dialer.R
 import com.android.incallui.incall.protocol.*
 import com.android.incallui.incall.protocol.InCallButtonIds.*
+import com.android.incallui.call.TelecomAdapter
 import com.android.incallui.call.state.DialerCallState
 import com.android.incallui.audioroute.AudioRouteSelectorDialogFragment.AudioRouteSelectorPresenter
 import kotlinx.coroutines.delay
@@ -528,7 +529,10 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 clickControl = ::clickControl,
                                 endCall = ::endCall,
                                 onSpeakerClick = {
-                                    buttonDelegate.toggleSpeakerphone()
+                                    clickControl(BUTTON_AUDIO)
+                                },
+                                onSpeakerLongClick = {
+                                    showAudioRouteSelector()
                                 },
                                 onDialpadClick = {
                                     buttonDelegate.showDialpadClicked(!dialpad)
@@ -564,7 +568,10 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 clickControl = ::clickControl,
                                 endCall = ::endCall,
                                 onSpeakerClick = {
-                                    buttonDelegate.toggleSpeakerphone()
+                                    clickControl(BUTTON_AUDIO)
+                                },
+                                onSpeakerLongClick = {
+                                    showAudioRouteSelector()
                                 },
                                 onDialpadClick = {
                                     buttonDelegate.showDialpadClicked(!dialpad)
@@ -636,8 +643,12 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val audioEnabled = isControlEnabled(BUTTON_AUDIO)
         LaunchedEffect(audioEnabled) { if (!audioEnabled) showAudioRoutes = false }
         if (showAudioRoutes && audioEnabled) AudioRouteSheet(audio ?: buttonDelegate.currentAudioState,
-            onDismiss = { showAudioRoutes = false }, onSelect = { route ->
-                showAudioRoutes = false; onAudioRouteSelected(route)
+            onDismiss = { showAudioRoutes = false }, onSelect = { route, bluetoothDevice ->
+                showAudioRoutes = false
+                onAudioRouteSelected(route)
+                if (route == CallAudioState.ROUTE_BLUETOOTH && bluetoothDevice != null) {
+                    TelecomAdapter.getInstance().requestBluetoothAudio(bluetoothDevice)
+                }
             })
     }
     @Composable
@@ -758,19 +769,24 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val selected = when (id) {
             ONEUI_BUTTON_BLUETOOTH -> audio?.route == CallAudioState.ROUTE_BLUETOOTH
             ONEUI_BUTTON_SPEAKER -> audio?.route == CallAudioState.ROUTE_SPEAKER
-            BUTTON_AUDIO -> audio?.route == CallAudioState.ROUTE_SPEAKER
+            BUTTON_AUDIO -> audio?.route == CallAudioState.ROUTE_SPEAKER ||
+                audio?.route == CallAudioState.ROUTE_BLUETOOTH
             BUTTON_MUTE -> audio?.isMuted == true; BUTTON_HOLD -> held; BUTTON_RECORD_CALL -> recording;
             BUTTON_DIALPAD -> (roundedControls || oneUi9) && dialpad; else -> false
+        }
+        val audioLongClick: (() -> Unit)? = when (id) {
+            BUTTON_AUDIO, ONEUI_BUTTON_BLUETOOTH, ONEUI_BUTTON_SPEAKER -> ({ showAudioRouteSelector() })
+            else -> null
         }
         val enabled = isControlEnabled(id)
         if (oneUi9) {
             OneUiCallButton(symbol, label, onClick = { clickControl(id) }, modifier = modifier,
-                selected = selected, enabled = enabled)
+                selected = selected, enabled = enabled, onLongClick = audioLongClick)
             return
         }
         if (roundedControls) {
             HyperOsCallControl(symbol, label, onClick = { clickControl(id) }, modifier = modifier,
-                selected = selected, enabled = enabled)
+                selected = selected, enabled = enabled, onLongClick = audioLongClick)
             return
         }
         val monochromeActive = selected && LocalMonochromeTheme.current
@@ -779,6 +795,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val recordingActive = id == BUTTON_RECORD_CALL && selected
         ExpressiveTile(
             onClick = { clickControl(id) },
+            onLongClick = audioLongClick,
             modifier = modifier.semantics { this.selected = selected },
             selected = selected,
             enabled = enabled,
@@ -839,18 +856,22 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         when (controlAction(id)) {
             ONEUI_BUTTON_BLUETOOTH -> {
                 val audioState = buttonDelegate.currentAudioState
-                if (audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH != 0) {
-                    if (audio?.route == CallAudioState.ROUTE_BLUETOOTH) {
-                        buttonDelegate.setAudioRoute(CallAudioState.ROUTE_WIRED_OR_EARPIECE)
-                    } else {
-                        buttonDelegate.setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
-                    }
-                } else {
+                val btSupported = audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH != 0
+                if (!btSupported || audioState.supportedBluetoothDevices.orEmpty().size > 1) {
                     showAudioRouteSelector()
+                } else if (audioState.route == CallAudioState.ROUTE_BLUETOOTH) {
+                    buttonDelegate.setAudioRoute(CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+                } else {
+                    buttonDelegate.setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
                 }
             }
             ONEUI_BUTTON_SPEAKER -> {
-                buttonDelegate.toggleSpeakerphone()
+                val audioState = buttonDelegate.currentAudioState
+                if (audioState.route == CallAudioState.ROUTE_SPEAKER) {
+                    buttonDelegate.setAudioRoute(CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+                } else {
+                    buttonDelegate.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+                }
             }
             ROUNDED_MESSAGE -> {
                 val number = primaryInfoState.number().orEmpty()
@@ -860,10 +881,12 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
             }
             BUTTON_AUDIO -> {
                 val audioState = buttonDelegate.currentAudioState
-                if (audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH == 0) {
-                    buttonDelegate.toggleSpeakerphone()
-                } else {
+                if (hasMultipleAudioRoutes(audioState)) {
                     showAudioRouteSelector()
+                } else if (audioState.route == CallAudioState.ROUTE_SPEAKER) {
+                    buttonDelegate.setAudioRoute(CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+                } else {
+                    buttonDelegate.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
                 }
             }
             BUTTON_MUTE -> buttonDelegate.muteClicked(audio?.isMuted != true, true)

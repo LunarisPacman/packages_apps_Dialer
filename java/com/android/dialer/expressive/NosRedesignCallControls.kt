@@ -28,6 +28,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -69,7 +70,8 @@ internal fun NosRedesignCallButton(
     enabled: Boolean = true,
     selected: Boolean = false,
     size: Dp = 66.dp,
-    glassBackdrop: DialerGlassBackdrop? = null
+    glassBackdrop: DialerGlassBackdrop? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
@@ -122,11 +124,17 @@ internal fun NosRedesignCallButton(
                         Modifier.dialerGlass(glassBackdrop, shape = CircleShape)
                     } else Modifier
                 )
-                .clickable(
+                .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
                     enabled = enabled,
                     role = Role.Button,
+                    onLongClick = onLongClick?.let { longClick ->
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onClick()
@@ -200,11 +208,17 @@ internal fun NosRedesignEndCallButton(
                         Modifier.dialerGlass(glassBackdrop, shape = RoundedCornerShape(height / 2))
                     } else Modifier
                 )
-                .clickable(
+                .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
                     enabled = enabled,
                     role = Role.Button,
+                    onLongClick = onLongClick?.let { longClick ->
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onClick()
@@ -241,6 +255,7 @@ internal fun NosRedesignCallControls(
     clickControl: (Int) -> Unit,
     endCall: () -> Unit,
     onSpeakerClick: () -> Unit,
+    onSpeakerLongClick: (() -> Unit)? = null,
     onDialpadClick: () -> Unit,
     onMoreClick: () -> Unit = {},
     showMore: Boolean = false,
@@ -249,6 +264,7 @@ internal fun NosRedesignCallControls(
     val buttonSize = 66.dp
     val buttonSpacing = 14.dp
     val endButtonWidth = buttonSize * 2 + buttonSpacing // 146.dp
+    val audioDisplay = audioRouteButtonDisplay(audio, preferSpeakerWhenIdle = true)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -261,17 +277,18 @@ internal fun NosRedesignCallControls(
         }
 
         if (isVoicemailActive) {
-            // Voicemail Screening active: Speaker, Take Over / Pick Up, End Call
+            // Voicemail Screening active: Audio/Speaker, Take Over / Pick Up, End Call
             Row(
                 horizontalArrangement = Arrangement.spacedBy(buttonSpacing, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NosRedesignCallButton(
-                    symbol = DialerSymbol.Speaker,
-                    label = stringResource(R.string.expressive_speaker),
+                    symbol = audioDisplay.symbol,
+                    label = stringResource(audioDisplay.labelRes),
                     onClick = onSpeakerClick,
+                    onLongClick = onSpeakerLongClick,
                     enabled = isControlEnabled(BUTTON_AUDIO),
-                    selected = audio?.route == CallAudioState.ROUTE_SPEAKER,
+                    selected = audioDisplay.selected,
                     size = buttonSize,
                     glassBackdrop = glassBackdrop
                 )
@@ -326,11 +343,12 @@ internal fun NosRedesignCallControls(
                     glassBackdrop = glassBackdrop
                 )
                 NosRedesignCallButton(
-                    symbol = DialerSymbol.Speaker,
-                    label = stringResource(R.string.expressive_speaker),
+                    symbol = audioDisplay.symbol,
+                    label = stringResource(audioDisplay.labelRes),
                     onClick = onSpeakerClick,
+                    onLongClick = onSpeakerLongClick,
                     enabled = isControlEnabled(BUTTON_AUDIO),
-                    selected = audio?.route == CallAudioState.ROUTE_SPEAKER,
+                    selected = audioDisplay.selected,
                     size = buttonSize,
                     glassBackdrop = glassBackdrop
                 )
@@ -413,8 +431,8 @@ internal fun NosRedesignMoreSheet(
                         Surface(
                             modifier = Modifier.size(40.dp),
                             shape = CircleShape,
-                            color = Color(0xFF262626),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(20.dp))
@@ -422,8 +440,7 @@ internal fun NosRedesignMoreSheet(
                         }
                         Text(
                             stringResource(R.string.local_voicemail_send_to_voicemail),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White
+                            style = MaterialTheme.typography.bodyLarge
                         )
                     }
                 }
@@ -460,8 +477,8 @@ internal fun NosRedesignMoreSheet(
                             Surface(
                                 modifier = Modifier.size(40.dp),
                                 shape = CircleShape,
-                                color = Color(0xFF262626),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Symbol(symbol, modifier = Modifier.size(20.dp))
@@ -469,8 +486,7 @@ internal fun NosRedesignMoreSheet(
                             }
                             Text(
                                 stringResource(labelRes),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White
+                                style = MaterialTheme.typography.bodyLarge
                             )
                         }
                     }

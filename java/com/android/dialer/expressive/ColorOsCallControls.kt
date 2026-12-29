@@ -36,6 +36,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +90,7 @@ internal fun ColorOsCallButton(
     selected: Boolean = false,
     glassBackdrop: DialerGlassBackdrop? = null,
     isRecording: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     symbolModifier: Modifier = Modifier.size(28.dp)
 ) {
     val haptic = LocalHapticFeedback.current
@@ -190,15 +192,22 @@ internal fun ColorOsCallButton(
                     }
                 )
                 .border(BorderStroke(1.1.dp, animatedBorderColor), CircleShape)
-                .clickable(
+                .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
                     interactionSource = interaction,
-                    indication = LocalIndication.current
-                ) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onClick()
-                },
+                    indication = LocalIndication.current,
+                    onLongClick = onLongClick?.let { longClick ->
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -342,17 +351,19 @@ internal fun ColorOsCallControls(
     clickControl: (Int) -> Unit,
     endCall: () -> Unit,
     onSpeakerClick: () -> Unit,
+    onSpeakerLongClick: (() -> Unit)? = null,
     onDialpadClick: () -> Unit,
     onMoreClick: () -> Unit,
     showMore: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val audioDisplay = audioRouteButtonDisplay(audio, preferSpeakerWhenIdle = true)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         if (isVoicemailActive) {
-            // Voicemail Screening active: Speaker, End Call, Pick Up
+            // Voicemail Screening active: Audio/Speaker, End Call, Pick Up
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -360,11 +371,12 @@ internal fun ColorOsCallControls(
                 verticalAlignment = Alignment.Top
             ) {
                 ColorOsCallButton(
-                    symbol = DialerSymbol.Speaker,
-                    label = stringResource(R.string.expressive_speaker),
+                    symbol = audioDisplay.symbol,
+                    label = stringResource(audioDisplay.labelRes),
                     onClick = onSpeakerClick,
+                    onLongClick = onSpeakerLongClick,
                     enabled = isControlEnabled(BUTTON_AUDIO),
-                    selected = audio?.route == CallAudioState.ROUTE_SPEAKER,
+                    selected = audioDisplay.selected,
                     glassBackdrop = glassBackdrop,
                     modifier = Modifier.weight(1f)
                 )
@@ -422,7 +434,7 @@ internal fun ColorOsCallControls(
                 )
             }
 
-            // Row 2: Speaker (left), End (center capsule), Dial pad (right)
+            // Row 2: Audio/Speaker (left), End (center capsule), Dial pad (right)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -430,11 +442,12 @@ internal fun ColorOsCallControls(
                 verticalAlignment = Alignment.Top
             ) {
                 ColorOsCallButton(
-                    symbol = DialerSymbol.Speaker,
-                    label = stringResource(R.string.expressive_speaker),
+                    symbol = audioDisplay.symbol,
+                    label = stringResource(audioDisplay.labelRes),
                     onClick = onSpeakerClick,
+                    onLongClick = onSpeakerLongClick,
                     enabled = isControlEnabled(BUTTON_AUDIO),
-                    selected = audio?.route == CallAudioState.ROUTE_SPEAKER,
+                    selected = audioDisplay.selected,
                     glassBackdrop = glassBackdrop,
                     modifier = Modifier.weight(1f)
                 )
@@ -498,8 +511,7 @@ internal fun ColorOsMoreSheet(
                         Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(24.dp))
                         Text(
                             stringResource(R.string.local_voicemail_send_to_voicemail),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White
+                            style = MaterialTheme.typography.bodyLarge
                         )
                     }
                 }
