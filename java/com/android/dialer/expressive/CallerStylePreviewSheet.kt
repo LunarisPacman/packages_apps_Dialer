@@ -194,54 +194,57 @@ private fun CallerStyleMiniature(style: String) {
                 Modifier.fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(colors.surfaceContainer, colors.surfaceContainerLow, colors.surfaceContainerLowest)
+                            listOf(colors.primaryContainer.copy(alpha = 0.28f), colors.surfaceContainerLow, colors.surfaceContainerLowest)
                         )
                     )
-                    .padding(9.dp),
+                    .padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(2.dp))
                     Box(
-                        Modifier.size(30.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                        Modifier.size(38.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
                             .background(colors.primaryContainer)
-                            .border(0.8.dp, colors.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     )
                     Spacer(Modifier.height(4.dp))
                     Text("Alex", color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(2.dp))
-                    Box(Modifier.width(24.dp).height(7.dp).clip(CircleShape).background(colors.primary))
+                    Box(Modifier.width(24.dp).height(6.dp).clip(CircleShape).background(colors.primary))
                 }
                 Column(
                     Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceContainerHigh)
-                        .border(0.75.dp, colors.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceContainerLow)
+                        .border(0.75.dp, colors.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .padding(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        repeat(4) { idx ->
-                            Box(
-                                Modifier.size(11.dp)
-                                    .clip(if (idx == 0) RoundedCornerShape(4.dp) else CircleShape)
-                                    .background(if (idx == 0) colors.primary else colors.surfaceContainerHighest)
-                            )
+                    repeat(2) { rowIdx ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            repeat(3) { colIdx ->
+                                val active = rowIdx == 0 && colIdx == 0
+                                Box(
+                                    Modifier.weight(1f).height(11.dp)
+                                        .clip(
+                                            when {
+                                                active -> RoundedCornerShape(6.dp)
+                                                colIdx == 0 -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 2.dp, bottomEnd = 2.dp)
+                                                colIdx == 2 -> RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+                                                else -> RoundedCornerShape(2.dp)
+                                            }
+                                        )
+                                        .background(if (active) colors.primary else colors.secondaryContainer)
+                                )
+                            }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(
-                            Modifier.weight(1f).height(12.dp)
-                                .clip(CircleShape)
-                                .background(colors.secondaryContainer)
-                        )
-                        Box(
-                            Modifier.weight(1.4f).height(12.dp)
-                                .clip(CircleShape)
-                                .background(EndCallRed)
-                        )
-                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(11.dp)
+                            .clip(CircleShape)
+                            .background(EndCallRed)
+                    )
                 }
             }
         }

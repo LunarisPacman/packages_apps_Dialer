@@ -689,23 +689,22 @@ class VoipCallActivity : FragmentActivity() {
                                     val colors = MaterialTheme.colorScheme
                                     Surface(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                        shape = RoundedCornerShape(32.dp),
-                                        color = colors.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(36.dp),
+                                        color = colors.surfaceContainerLow,
                                         contentColor = colors.onSurface,
-                                        tonalElevation = 2.dp,
+                                        tonalElevation = 1.dp,
                                         border = androidx.compose.foundation.BorderStroke(
                                             1.dp,
-                                            colors.outlineVariant.copy(alpha = 0.35f)
+                                            colors.outlineVariant.copy(alpha = 0.28f)
                                         )
                                     ) {
                                         Column(
-                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
-                                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                            Modifier.fillMaxWidth().padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Row(
                                                 Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalAlignment = Alignment.Top
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 Material3CallButton(
                                                     symbol = activeAudioSymbol,
@@ -713,6 +712,7 @@ class VoipCallActivity : FragmentActivity() {
                                                     onClick = { handleAudioClick(call) },
                                                     onLongClick = { openVoipAudioSheet() },
                                                     selected = activeAudioSelected,
+                                                    position = Material3TilePosition.Start,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 Material3CallButton(
@@ -720,6 +720,7 @@ class VoipCallActivity : FragmentActivity() {
                                                     label = stringResource(R.string.expressive_mute),
                                                     onClick = { handleMuteClick(call) },
                                                     selected = isMuted,
+                                                    position = Material3TilePosition.Middle,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 if (canRecord) {
@@ -730,6 +731,7 @@ class VoipCallActivity : FragmentActivity() {
                                                         enabled = ownRecording?.saving != true && (isRecording || (!recording.busy && calls.size == 1)),
                                                         selected = isRecording,
                                                         isRecording = isRecording,
+                                                        position = Material3TilePosition.Middle,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 }
@@ -737,6 +739,7 @@ class VoipCallActivity : FragmentActivity() {
                                                     symbol = DialerSymbol.Message,
                                                     label = call.appName,
                                                     onClick = { openApp(call) },
+                                                    position = Material3TilePosition.End,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                             }

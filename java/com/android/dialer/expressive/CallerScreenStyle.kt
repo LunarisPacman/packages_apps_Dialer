@@ -19,6 +19,7 @@ package com.android.dialer.expressive
 import android.app.WallpaperManager
 import android.content.SharedPreferences
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -34,8 +35,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -427,23 +431,28 @@ internal fun ColorOsCallerAvatar(
 @Composable
 internal fun Material3CallerBackground(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        modifier.background(
-            Brush.verticalGradient(
-                0.0f to colors.surfaceContainer,
-                0.38f to colors.surfaceContainerLow,
-                1.0f to colors.surfaceContainerLowest
+    Box(modifier.background(colors.surfaceContainerLowest)) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.0f to colors.primaryContainer.copy(alpha = 0.24f),
+                    0.36f to colors.surfaceContainerLow.copy(alpha = 0.72f),
+                    0.75f to colors.surfaceContainerLowest,
+                    1.0f to colors.surfaceContainerLowest
+                )
             )
         )
-    )
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Material3CallerAvatar(
     photo: ImageBitmap?,
     modifier: Modifier = Modifier,
     fallbackPhotoResId: Int = 0,
-    ringing: Boolean = false
+    ringing: Boolean = false,
+    connecting: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val painter = when {
@@ -451,26 +460,64 @@ internal fun Material3CallerAvatar(
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    val shape = RoundedCornerShape(36.dp)
+    val cookieShape = MaterialShapes.Cookie9Sided.toShape()
+    val animateBacking = ringing || connecting
+    val infiniteTransition = rememberInfiniteTransition(label = "m3_avatar_motion")
+    val backingRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(26000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "m3_avatar_spin"
+    )
+    val backingScale by infiniteTransition.animateFloat(
+        initialValue = 0.98f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "m3_avatar_breathe"
+    )
+
     RingingAvatarHalo(
         ringing = ringing,
         modifier = modifier,
-        haloColor = colors.primary,
-        cornerRadius = 36.dp
+        haloColor = colors.primary
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = shape,
-            color = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
-            tonalElevation = 2.dp,
-            border = BorderStroke(1.5.dp, colors.outlineVariant.copy(alpha = 0.55f))
-        ) {
-            if (painter != null) {
-                Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.54f))
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // Expressive tonal scalloped backing plate that gently rotates while ringing/dialing
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (animateBacking) {
+                            rotationZ = backingRotation
+                            scaleX = backingScale
+                            scaleY = backingScale
+                        }
+                    },
+                shape = cookieShape,
+                color = colors.primaryContainer.copy(alpha = 0.42f),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.18f))
+            ) {}
+
+            // Upright scalloped portrait
+            Surface(
+                modifier = Modifier.fillMaxSize(0.86f),
+                shape = cookieShape,
+                color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+                tonalElevation = 2.dp
+            ) {
+                if (painter != null) {
+                    Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.50f))
+                    }
                 }
             }
         }

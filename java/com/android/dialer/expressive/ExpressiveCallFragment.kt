@@ -283,7 +283,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         if (primaryInfoState.isSpam()) CarrierCallIdentity.SPAM_CONFIRMED
                         else primaryInfoState.carrierSpamStatus(), Modifier.fillMaxSize())
                 }
-                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = if (answering) 0.dp else if (nosRedesign) 235.dp else if (material3) 216.dp else if (colorOs17) 200.dp else if (oneUi9) 116.dp else if (roundedControls) 168.dp else 88.dp)) {
+                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = if (answering) 0.dp else if (material3) 286.dp else if (nosRedesign) 235.dp else if (colorOs17) 200.dp else if (oneUi9) 116.dp else if (roundedControls) 168.dp else 88.dp)) {
                     val availableHeight = maxHeight
                     val compactIdentity = dialpad || availableHeight < 520.dp
                     val topInset = if (hyperOs && !compactIdentity)
@@ -291,7 +291,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                     else if ((oneUi9 || colorOs17 || nosRedesign) && !compactIdentity)
                         (availableHeight * .10f).coerceIn(0.dp, 72.dp)
                     else if (material3 && !compactIdentity)
-                        (availableHeight * .07f).coerceIn(0.dp, 48.dp)
+                        (availableHeight * .04f).coerceIn(0.dp, 28.dp)
                     else 0.dp
                     val avatarSize = minOf(if (compactIdentity) 64.dp else 150.dp, maxWidth / 3) * 1.2f
                     CallerContentLayout(
@@ -304,18 +304,23 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         header = {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 val liveCall = com.android.incallui.call.CallList.getInstance().firstCall
-                                val transportLabel = CallTransport.liveLabel(primaryCallState.isWifi(), liveCall?.extras)
+                                val connectionLabel = primaryCallState.connectionLabel()?.takeIf { it.isNotBlank() }
+                                val rawTransportLabel = CallTransport.liveLabel(primaryCallState.isWifi(), liveCall?.extras)
+                                val duplicateWifi = rawTransportLabel == R.string.expressive_call_transport_wifi &&
+                                    connectionLabel?.contains("wi-fi", ignoreCase = true) == true
+                                val transportLabel = if (duplicateWifi) 0 else rawTransportLabel
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     if (primaryInfoState.isWorkCall()) {
                                         Symbol(DialerSymbol.Work, modifier = Modifier.size(18.dp))
                                         Text(stringResource(R.string.expressive_work), Modifier.padding(start = 6.dp),
                                             style = MaterialTheme.typography.labelLarge)
-                                    } else primaryCallState.connectionLabel()?.takeIf { it.isNotBlank() }?.let {
+                                    } else connectionLabel?.let {
                                         Surface(shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .9f),
+                                            color = if (material3) MaterialTheme.colorScheme.surfaceContainerHigh
+                                            else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .9f),
                                             contentColor = MaterialTheme.colorScheme.onSurface) {
-                                            Text(it, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
+                                            Text(it, Modifier.padding(horizontal = 14.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                     if (transportLabel != 0) {
@@ -344,16 +349,28 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             }
                         }, identity = {
                             if (material3 && customBackground == null) {
+                                val isDialingOrConnecting = DialerCallState.isDialing(primaryCallState.state()) ||
+                                    primaryCallState.state() == DialerCallState.CONNECTING
+                                Spacer(Modifier.height(if (compactIdentity) 6.dp else 18.dp))
                                 Material3CallerAvatar(
                                     photo,
-                                    Modifier.size(if (compactIdentity) 80.dp else 128.dp),
+                                    Modifier.size(if (compactIdentity) 92.dp else 184.dp),
                                     fallbackPhotoResId,
-                                    ringing = answering
+                                    ringing = answering,
+                                    connecting = isDialingOrConnecting
                                 )
-                                Spacer(Modifier.height(if (compactIdentity) 12.dp else 20.dp))
+                                Spacer(Modifier.height(if (compactIdentity) 12.dp else 24.dp))
                                 CallerNameAndNumber(name, number, compactIdentity)
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(14.dp))
                                 CallStatus(isVoicemail = isVoicemailActive)
+                                if (isDialingOrConnecting) {
+                                    Spacer(Modifier.height(12.dp))
+                                    LinearWavyProgressIndicator(
+                                        modifier = Modifier.width(96.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    )
+                                }
                             } else if (!fullScreenCaller) {
                                 RingingAvatarHalo(
                                     ringing = answering,
