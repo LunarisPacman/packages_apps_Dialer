@@ -352,27 +352,105 @@ internal fun ColorOsCallerBackground(photo: ImageBitmap?, modifier: Modifier = M
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    val radius = with(LocalDensity.current) { 68.dp.toPx() }
+    val radius = with(LocalDensity.current) { 72.dp.toPx() }
     val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
-    Box(modifier.clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Box(modifier.clipToBounds().background(Color(0xFF0E1014))) {
         if (painter != null) Image(painter, contentDescription = null,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = 1.15f
-                scaleY = 1.15f
+                scaleX = 1.18f
+                scaleY = 1.18f
                 renderEffect = blur
             }, contentScale = ContentScale.Crop)
+        Canvas(Modifier.fillMaxSize()) {
+            val glowCenter = Offset(size.width * 0.5f, size.height * 0.23f)
+            val glowRadius = size.minDimension * 0.68f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to Color.White.copy(alpha = 0.16f),
+                    0.45f to Color.White.copy(alpha = 0.05f),
+                    1.0f to Color.Transparent,
+                    center = glowCenter,
+                    radius = glowRadius
+                ),
+                radius = glowRadius,
+                center = glowCenter
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.35f),
-                        0.35f to Color.Black.copy(alpha = 0.12f),
-                        0.70f to Color.Black.copy(alpha = 0.22f),
-                        1.0f to Color.Black.copy(alpha = 0.32f)
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.34f),
+                        0.28f to Color.Black.copy(alpha = 0.10f),
+                        0.62f to Color.Black.copy(alpha = 0.24f),
+                        1.0f to Color.Black.copy(alpha = 0.46f)
                     )
                 )
         )
+    }
+}
+
+@Composable
+internal fun ColorOsCallerAvatar(
+    photo: ImageBitmap?,
+    modifier: Modifier = Modifier,
+    fallbackPhotoResId: Int = 0,
+    ringing: Boolean = false
+) {
+    val painter = when {
+        photo != null -> remember(photo) { BitmapPainter(photo) }
+        fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
+        else -> null
+    }
+    RingingAvatarHalo(ringing = ringing, modifier = modifier, haloColor = Color.White) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.matchParentSize()) {
+                val auraRadius = size.minDimension * 0.78f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.White.copy(alpha = 0.22f),
+                        0.62f to Color.White.copy(alpha = 0.08f),
+                        1.0f to Color.Transparent,
+                        center = center,
+                        radius = auraRadius
+                    ),
+                    radius = auraRadius,
+                    center = center
+                )
+            }
+            Surface(
+                Modifier
+                    .fillMaxSize()
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = 0.42f),
+                        spotColor = Color.White.copy(alpha = 0.18f)
+                    ),
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.18f),
+                contentColor = Color.White,
+                border = BorderStroke(
+                    1.6.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.72f),
+                            Color.White.copy(alpha = 0.24f),
+                            Color.White.copy(alpha = 0.12f)
+                        )
+                    )
+                )
+            ) {
+                if (painter != null) {
+                    Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.58f))
+                    }
+                }
+            }
+        }
     }
 }
 

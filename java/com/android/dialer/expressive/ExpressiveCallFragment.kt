@@ -343,7 +343,10 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 } else if (hyperOs) {
                                     HyperOsCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 76.dp), fallbackPhotoResId, ringing = answering)
                                     Spacer(Modifier.height(14.dp))
-                                } else if (oneUi9 || colorOs17) {
+                                } else if (colorOs17) {
+                                    ColorOsCallerAvatar(photo, Modifier.size(if (compactIdentity) 68.dp else 92.dp), fallbackPhotoResId, ringing = answering)
+                                    Spacer(Modifier.height(14.dp))
+                                } else if (oneUi9) {
                                     OneUiCallerAvatar(photo, Modifier.size(if (compactIdentity) 64.dp else 84.dp), fallbackPhotoResId, ringing = answering)
                                     Spacer(Modifier.height(14.dp))
                                 }

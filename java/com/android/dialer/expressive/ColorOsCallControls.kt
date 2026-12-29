@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.android.dialer.R
@@ -101,20 +102,20 @@ internal fun ColorOsCallButton(
     val scale by animateFloatAsState(
         targetValue = if (enabled && pressed) 0.88f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.55f,
-            stiffness = 380f
+            dampingRatio = 0.52f,
+            stiffness = 420f
         ),
         label = "coloros_btn_scale"
     )
 
     // Animated colors for state transitions
     val animatedContentColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF1E1E1E) else Color.White,
+        targetValue = if (selected) Color(0xFF1A1C1E) else Color.White,
         animationSpec = spring(stiffness = 450f),
         label = "coloros_btn_fg"
     )
     val animatedBorderColor by animateColorAsState(
-        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.38f),
+        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.44f),
         animationSpec = spring(stiffness = 450f),
         label = "coloros_btn_border"
     )
@@ -145,9 +146,9 @@ internal fun ColorOsCallButton(
             Modifier.dialerGlass(
                 backdrop = glassBackdrop,
                 shape = CircleShape,
-                blurRadius = 26.dp,
-                tint = Color.White.copy(alpha = if (pressed) 0.22f else 0.12f),
-                highlight = Color.White.copy(alpha = 0.40f)
+                blurRadius = 28.dp,
+                tint = Color.White.copy(alpha = if (pressed) 0.24f else 0.13f),
+                highlight = Color.White.copy(alpha = 0.36f)
             )
         } else {
             Modifier
@@ -161,41 +162,46 @@ internal fun ColorOsCallButton(
                     scaleY = scale
                 }
                 .shadow(
-                    elevation = if (selected) 6.dp else 3.dp,
+                    elevation = if (selected) 10.dp else 4.dp,
                     shape = CircleShape,
-                    ambientColor = if (selected) Color.White.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.35f),
-                    spotColor = if (selected) Color.White.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.25f)
+                    ambientColor = if (selected) Color.White.copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.40f),
+                    spotColor = if (selected) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.28f)
                 )
                 .then(glassModifier)
                 .clip(CircleShape)
                 .background(
                     if (selected) {
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.98f), Color.White.copy(alpha = 0.92f))
+                            0.0f to Color.White,
+                            0.65f to Color.White.copy(alpha = 0.96f),
+                            1.0f to Color(0xFFEBEFF5).copy(alpha = 0.94f)
                         )
                     } else if (glassBackdrop != null) {
-                        // Subtle specular surface sheen over the live frosted glass
+                        // Top-to-bottom 3D specular glass sheen over the live frosted backdrop
                         Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (pressed) 0.18f else 0.10f),
-                                Color.White.copy(alpha = if (pressed) 0.08f else 0.03f)
-                            )
+                            0.0f to Color.White.copy(alpha = if (pressed) 0.26f else 0.20f),
+                            0.45f to Color.White.copy(alpha = if (pressed) 0.10f else 0.05f),
+                            1.0f to Color.Black.copy(alpha = 0.08f)
                         )
                     } else {
                         // Fallback translucent frosted glass when backdrop is not supplied
                         Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (pressed) 0.30f else 0.20f),
-                                Color.White.copy(alpha = if (pressed) 0.20f else 0.12f)
-                            )
+                            0.0f to Color.White.copy(alpha = if (pressed) 0.34f else 0.26f),
+                            0.50f to Color.White.copy(alpha = if (pressed) 0.20f else 0.14f),
+                            1.0f to Color.White.copy(alpha = if (pressed) 0.16f else 0.10f)
                         )
                     }
                 )
                 .border(
                     BorderStroke(
-                        1.1.dp,
-                        if (selected) Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.85f)))
-                        else Brush.verticalGradient(listOf(animatedBorderColor.copy(alpha = 0.58f), animatedBorderColor.copy(alpha = 0.18f)))
+                        1.2.dp,
+                        if (selected) Brush.linearGradient(
+                            listOf(Color.White, Color.White.copy(alpha = 0.85f))
+                        ) else Brush.linearGradient(
+                            0.0f to animatedBorderColor.copy(alpha = 0.72f),
+                            0.52f to animatedBorderColor.copy(alpha = 0.20f),
+                            1.0f to Color.Black.copy(alpha = 0.22f)
+                        )
                     ),
                     CircleShape
                 )
@@ -303,25 +309,28 @@ internal fun ColorOsEndCallButton(
                     scaleY = scale
                 }
                 .shadow(
-                    elevation = 6.dp,
+                    elevation = 10.dp,
                     shape = shape,
-                    ambientColor = Color(0x66FF3B30),
-                    spotColor = Color(0x88D32F2F)
+                    ambientColor = Color(0x99FF3B30),
+                    spotColor = Color(0xBBDC2626)
                 )
                 .then(glassModifier)
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color(0xFFFF5252).copy(alpha = if (pressed) 0.95f else 0.88f),
-                            Color(0xFFD32F2F).copy(alpha = if (pressed) 1f else 0.94f)
-                        )
+                        0.0f to Color(0xFFFF5950).copy(alpha = if (pressed) 0.98f else 0.94f),
+                        0.52f to Color(0xFFE52D27).copy(alpha = if (pressed) 1f else 0.96f),
+                        1.0f to Color(0xFFC41C1C).copy(alpha = if (pressed) 1f else 0.98f)
                     )
                 )
                 .border(
                     BorderStroke(
-                        1.2.dp,
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.14f)))
+                        1.25.dp,
+                        Brush.linearGradient(
+                            0.0f to Color.White.copy(alpha = 0.58f),
+                            0.50f to Color.White.copy(alpha = 0.20f),
+                            1.0f to Color.Black.copy(alpha = 0.22f)
+                        )
                     ),
                     shape
                 )
@@ -336,6 +345,17 @@ internal fun ColorOsEndCallButton(
                 },
             contentAlignment = Alignment.Center
         ) {
+            // Subtle top-edge inner glass sheen
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.18f),
+                            0.42f to Color.Transparent
+                        )
+                    )
+            )
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Symbol(DialerSymbol.EndCall, modifier = Modifier.size(30.dp))
             }
@@ -492,79 +512,102 @@ internal fun ColorOsMoreSheet(
     audio: CallAudioState?,
     onSendToVoicemail: (() -> Unit)? = null
 ) {
-    DialerModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.expressive_more),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-            if (onSendToVoicemail != null) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
+    DialerModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xE0181A1F)
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 4.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.expressive_more),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                )
+                if (onSendToVoicemail != null) {
+                    ColorOsMoreActionRow(
+                        symbol = DialerSymbol.Voicemail,
+                        label = stringResource(R.string.local_voicemail_send_to_voicemail),
+                        onClick = {
                             onDismiss()
                             onSendToVoicemail()
-                        },
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.Transparent
-                ) {
-                    Row(
-                        Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(24.dp))
-                        Text(
-                            stringResource(R.string.local_voicemail_send_to_voicemail),
-                            style = MaterialTheme.typography.bodyLarge
+                        }
+                    )
+                }
+                val moreButtons = listOf(
+                    BUTTON_ADD_CALL to (DialerSymbol.Add to R.string.expressive_add_call),
+                    BUTTON_HOLD to (DialerSymbol.Pause to R.string.expressive_hold),
+                    BUTTON_UPGRADE_TO_VIDEO to (DialerSymbol.Video to R.string.expressive_video),
+                    BUTTON_MERGE to (DialerSymbol.People to R.string.expressive_merge),
+                    BUTTON_SWAP to (DialerSymbol.Swap to R.string.expressive_swap),
+                    BUTTON_UPGRADE_TO_RTT to (DialerSymbol.Message to R.string.expressive_rtt),
+                    BUTTON_SWAP_SIM to (DialerSymbol.Sim to R.string.expressive_swap_sim),
+                    BUTTON_MANAGE_VOICE_CONFERENCE to (DialerSymbol.People to R.string.expressive_manage_conference)
+                )
+                moreButtons.forEach { (id, pair) ->
+                    val (symbol, labelRes) = pair
+                    if (isControlEnabled(id)) {
+                        ColorOsMoreActionRow(
+                            symbol = symbol,
+                            label = stringResource(labelRes),
+                            onClick = {
+                                onDismiss()
+                                onActionClick(id)
+                            }
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
-            val moreButtons = listOf(
-                BUTTON_ADD_CALL to (DialerSymbol.Add to R.string.expressive_add_call),
-                BUTTON_HOLD to (DialerSymbol.Pause to R.string.expressive_hold),
-                BUTTON_UPGRADE_TO_VIDEO to (DialerSymbol.Video to R.string.expressive_video),
-                BUTTON_MERGE to (DialerSymbol.People to R.string.expressive_merge),
-                BUTTON_SWAP to (DialerSymbol.Swap to R.string.expressive_swap),
-                BUTTON_UPGRADE_TO_RTT to (DialerSymbol.Message to R.string.expressive_rtt),
-                BUTTON_SWAP_SIM to (DialerSymbol.Sim to R.string.expressive_swap_sim),
-                BUTTON_MANAGE_VOICE_CONFERENCE to (DialerSymbol.People to R.string.expressive_manage_conference)
+        }
+    }
+}
+
+@Composable
+private fun ColorOsMoreActionRow(
+    symbol: DialerSymbol,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White.copy(alpha = 0.08f),
+        contentColor = Color.White,
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
             )
-            moreButtons.forEach { (id, pair) ->
-                val (symbol, labelRes) = pair
-                if (isControlEnabled(id)) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                onDismiss()
-                                onActionClick(id)
-                            },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.Transparent
-                    ) {
-                        Row(
-                            Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Symbol(symbol, modifier = Modifier.size(24.dp))
-                            Text(stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
+        )
+    ) {
+        Row(
+            Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Symbol(symbol, modifier = Modifier.size(20.dp))
             }
-            Spacer(Modifier.height(16.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = Color.White
+            )
         }
     }
 }
