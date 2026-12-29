@@ -668,40 +668,50 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         }
                     } else if (colorOs17) {
                         val showControls = !dialpad && primaryInfoState.showInCallButtonGrid()
-                        if (showControls) {
-                            ColorOsCallControls(
-                                audio = audio ?: buttonDelegate.currentAudioState,
-                                recording = recording,
-                                dialpad = dialpad,
-                                endEnabled = endEnabled,
-                                glassBackdrop = glassBackdrop,
-                                isVoicemailActive = isVoicemailActive,
-                                onPickupVoicemail = pickupVoicemail,
-                                isControlEnabled = ::isControlEnabled,
-                                clickControl = ::clickControl,
-                                endCall = ::endCall,
-                                onSpeakerClick = {
-                                    clickControl(BUTTON_AUDIO)
-                                },
-                                onSpeakerLongClick = {
-                                    showAudioRouteSelector()
-                                },
-                                onDialpadClick = {
-                                    buttonDelegate.showDialpadClicked(!dialpad)
-                                },
-                                onMoreClick = {
-                                    showColorOsMoreSheet = true
-                                },
-                                showMore = showColorOsMoreSheet,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            ColorOsEndCallButton(
-                                onClick = { endCall() },
-                                enabled = endEnabled,
-                                glassBackdrop = glassBackdrop,
-                                modifier = Modifier.align(Alignment.Center)
-                            )
+                        AnimatedContent(
+                            targetState = showControls,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(200)))
+                                    .togetherWith(fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(140)))
+                            },
+                            label = "coloros_bottom_controls"
+                        ) { controlsVisible ->
+                            if (controlsVisible) {
+                                ColorOsCallControls(
+                                    audio = audio ?: buttonDelegate.currentAudioState,
+                                    recording = recording,
+                                    dialpad = dialpad,
+                                    endEnabled = endEnabled,
+                                    glassBackdrop = glassBackdrop,
+                                    isVoicemailActive = isVoicemailActive,
+                                    onPickupVoicemail = pickupVoicemail,
+                                    isControlEnabled = ::isControlEnabled,
+                                    clickControl = ::clickControl,
+                                    endCall = ::endCall,
+                                    onSpeakerClick = {
+                                        clickControl(BUTTON_AUDIO)
+                                    },
+                                    onSpeakerLongClick = {
+                                        showAudioRouteSelector()
+                                    },
+                                    onDialpadClick = {
+                                        buttonDelegate.showDialpadClicked(!dialpad)
+                                    },
+                                    onMoreClick = {
+                                        showColorOsMoreSheet = true
+                                    },
+                                    showMore = showColorOsMoreSheet,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    ColorOsEndCallButton(
+                                        onClick = { endCall() },
+                                        enabled = endEnabled,
+                                        glassBackdrop = glassBackdrop
+                                    )
+                                }
+                            }
                         }
                     } else if (oneUi9) {
                         OneUiEndCallButton(

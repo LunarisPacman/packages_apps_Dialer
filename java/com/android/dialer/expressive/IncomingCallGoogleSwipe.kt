@@ -6,6 +6,7 @@
 
 package com.android.dialer.expressive
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -103,6 +104,13 @@ internal fun IncomingCallGoogleHandle(
 ) {
     val swipe = LocalGoogleSwipe.current
     val threshold = with(LocalDensity.current) { GoogleSwipeThreshold.toPx() }
+    val haptic = LocalHapticFeedback.current
+    val direction = swipeDirection(swipe.distance, threshold)
+    LaunchedEffect(direction) {
+        if (swipe.dragging && direction != 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     val progress = (abs(swipe.offset) / threshold).coerceIn(0f, 1f)
     val draggingLeft = swipe.offset < 0f
     val draggingRight = swipe.offset > 0f
@@ -142,10 +150,31 @@ internal fun IncomingCallGoogleHandle(
         label = "google knob scale"
     )
 
+    val colors = MaterialTheme.colorScheme
+    val knobContainer by animateColorAsState(
+        targetValue = when {
+            feedbackVisible && draggingLeft -> GoogleSwipeRed
+            feedbackVisible && draggingRight -> GoogleSwipeGreen
+            darkBackdrop -> Color.White
+            else -> colors.primary
+        },
+        animationSpec = tween(140),
+        label = "google knob bg"
+    )
+    val knobContent by animateColorAsState(
+        targetValue = when {
+            feedbackVisible -> Color.White
+            darkBackdrop -> accent
+            else -> colors.onPrimary
+        },
+        animationSpec = tween(140),
+        label = "google knob fg"
+    )
+
     val trackBase = when {
         glassBackdrop != null -> Color.Transparent
         darkBackdrop -> Color.White.copy(alpha = 0.16f)
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> colors.surfaceContainerHigh
     }
     val trackBrush = when {
         draggingLeft -> Brush.horizontalGradient(
@@ -272,8 +301,8 @@ internal fun IncomingCallGoogleHandle(
                 scaleY = knobScale
             },
             shape = CircleShape,
-            color = Color.White,
-            contentColor = accent,
+            color = knobContainer,
+            contentColor = knobContent,
             shadowElevation = if (feedbackVisible) 6.dp else 3.dp
         ) {
             Box(contentAlignment = Alignment.Center) {

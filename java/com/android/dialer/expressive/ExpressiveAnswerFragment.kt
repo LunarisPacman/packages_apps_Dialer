@@ -245,6 +245,7 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
             callerStyle == CALLER_STYLE_NOS_REDESIGN -> Color(0xFF242424).copy(alpha = 0.85f)
             callerStyle == CALLER_STYLE_COLOROS17 -> Color.White.copy(alpha = 0.16f)
             callerStyle == CALLER_STYLE_ONEUI9 -> Color.White.copy(alpha = 0.18f)
+            callerStyle == CALLER_STYLE_MATERIAL3 -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
         val glassTint = when (callerStyle) {
@@ -255,12 +256,14 @@ class ExpressiveAnswerFragment : ExpressiveCallFragment(), AnswerScreen {
         }
         val contentColor = when (callerStyle) {
             CALLER_STYLE_NOS_REDESIGN, CALLER_STYLE_COLOROS17, CALLER_STYLE_ONEUI9 -> Color.White
+            CALLER_STYLE_MATERIAL3 -> MaterialTheme.colorScheme.onSecondaryContainer
             else -> MaterialTheme.colorScheme.onSurface
         }
         val border = when (callerStyle) {
             CALLER_STYLE_NOS_REDESIGN -> BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
             CALLER_STYLE_COLOROS17 -> BorderStroke(1.1.dp, Color.White.copy(alpha = 0.30f))
             CALLER_STYLE_ONEUI9 -> BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+            CALLER_STYLE_MATERIAL3 -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f))
             else -> null
         }
         val pillGlassModifier = if (useLiveGlass && glassBackdrop != null) {

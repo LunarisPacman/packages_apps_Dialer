@@ -433,7 +433,12 @@ class VoipCallActivity : FragmentActivity() {
                                         modifier = Modifier.size(avatarSize)
                                     ) {
                                         if (material3) {
-                                            Material3CallerAvatar(photo, Modifier.fillMaxSize(), ringing = call?.incoming == true)
+                                            Material3CallerAvatar(
+                                                photo,
+                                                Modifier.fillMaxSize(),
+                                                ringing = call?.incoming == true,
+                                                active = call != null && !call.incoming
+                                            )
                                         } else if (colorOs17) {
                                             ColorOsCallerAvatar(photo, Modifier.fillMaxSize(), ringing = call?.incoming == true)
                                         } else if (oneUi9) {
@@ -706,41 +711,37 @@ class VoipCallActivity : FragmentActivity() {
                                                 Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                Material3CallButton(
+                                                Material3ConnectedCallButton(
                                                     symbol = activeAudioSymbol,
                                                     label = activeAudioLabel,
                                                     onClick = { handleAudioClick(call) },
                                                     onLongClick = { openVoipAudioSheet() },
                                                     selected = activeAudioSelected,
-                                                    position = Material3TilePosition.Start,
-                                                    modifier = Modifier.weight(1f)
+                                                    position = Material3TilePosition.Start
                                                 )
-                                                Material3CallButton(
+                                                Material3ConnectedCallButton(
                                                     symbol = if (isMuted) DialerSymbol.MicOff else DialerSymbol.Mic,
                                                     label = stringResource(R.string.expressive_mute),
                                                     onClick = { handleMuteClick(call) },
                                                     selected = isMuted,
-                                                    position = Material3TilePosition.Middle,
-                                                    modifier = Modifier.weight(1f)
+                                                    position = Material3TilePosition.Middle
                                                 )
                                                 if (canRecord) {
-                                                    Material3CallButton(
+                                                    Material3ConnectedCallButton(
                                                         symbol = DialerSymbol.Record,
                                                         label = stringResource(R.string.expressive_record),
                                                         onClick = { handleRecordClick(call) },
                                                         enabled = ownRecording?.saving != true && (isRecording || (!recording.busy && calls.size == 1)),
                                                         selected = isRecording,
                                                         isRecording = isRecording,
-                                                        position = Material3TilePosition.Middle,
-                                                        modifier = Modifier.weight(1f)
+                                                        position = Material3TilePosition.Middle
                                                     )
                                                 }
-                                                Material3CallButton(
+                                                Material3ConnectedCallButton(
                                                     symbol = DialerSymbol.Message,
                                                     label = call.appName,
                                                     onClick = { openApp(call) },
-                                                    position = Material3TilePosition.End,
-                                                    modifier = Modifier.weight(1f)
+                                                    position = Material3TilePosition.End
                                                 )
                                             }
                                             Material3EndCallButton(
