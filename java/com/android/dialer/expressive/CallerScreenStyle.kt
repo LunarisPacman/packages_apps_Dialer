@@ -18,6 +18,8 @@ package com.android.dialer.expressive
 
 import android.app.WallpaperManager
 import android.content.SharedPreferences
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -27,6 +29,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -35,6 +41,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -57,6 +64,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -431,15 +439,60 @@ internal fun ColorOsCallerAvatar(
 }
 
 @Composable
-internal fun Material3CallerBackground(modifier: Modifier = Modifier) {
+internal fun rememberPhotoAccentColor(photo: ImageBitmap?, fallback: Color): Color {
+    val monochrome = LocalMonochromeTheme.current
+    return remember(photo, fallback, monochrome) {
+        if (photo == null || monochrome) return@remember fallback
+        runCatching {
+            val pixels = photo.toPixelMap()
+            var rSum = 0f
+            var gSum = 0f
+            var bSum = 0f
+            var weightSum = 0f
+            for (y in 1..6) for (x in 1..6) {
+                val c = pixels[
+                    (pixels.width * x / 7).coerceAtMost(pixels.width - 1),
+                    (pixels.height * y / 7).coerceAtMost(pixels.height - 1)
+                ]
+                val maxC = maxOf(c.red, c.green, c.blue)
+                val minC = minOf(c.red, c.green, c.blue)
+                val sat = if (maxC > 0f) (maxC - minC) / maxC else 0f
+                val w = 0.25f + sat * 2.5f
+                rSum += c.red * w
+                gSum += c.green * w
+                bSum += c.blue * w
+                weightSum += w
+            }
+            if (weightSum <= 0f) fallback
+            else {
+                val sampled = Color(rSum / weightSum, gSum / weightSum, bSum / weightSum, 1f)
+                lerp(fallback, sampled, 0.38f)
+            }
+        }.getOrDefault(fallback)
+    }
+}
+
+@Composable
+internal fun Material3CallerBackground(
+    modifier: Modifier = Modifier,
+    photo: ImageBitmap? = null,
+    held: Boolean = false
+) {
     val colors = MaterialTheme.colorScheme
+    val baseAccent = if (held) colors.tertiaryContainer else colors.primaryContainer
+    val adaptiveAccent = rememberPhotoAccentColor(photo, baseAccent)
+    val topWash by animateColorAsState(
+        targetValue = (if (held) colors.tertiaryContainer else adaptiveAccent).copy(alpha = 0.28f),
+        animationSpec = tween(420),
+        label = "m3_bg_top_wash"
+    )
     Box(modifier.background(colors.surfaceContainerLowest)) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0.0f to colors.primaryContainer.copy(alpha = 0.24f),
-                    0.36f to colors.surfaceContainerLow.copy(alpha = 0.72f),
-                    0.75f to colors.surfaceContainerLowest,
+                    0.0f to topWash,
+                    0.38f to colors.surfaceContainerLow.copy(alpha = 0.72f),
+                    0.76f to colors.surfaceContainerLowest,
                     1.0f to colors.surfaceContainerLowest
                 )
             )
@@ -466,6 +519,22 @@ internal fun Material3CallerAvatar(
     }
     val cookieShape = MaterialShapes.Cookie9Sided.toShape()
     val animateBacking = ringing || connecting
+    val adaptiveAccent = rememberPhotoAccentColor(photo, colors.primaryContainer)
+    val backingTint by animateColorAsState(
+        targetValue = if (held) colors.tertiaryContainer.copy(alpha = 0.44f)
+        else adaptiveAccent.copy(alpha = 0.46f),
+        animationSpec = tween(320),
+        label = "m3_avatar_backing_tint"
+    )
+    val backingBorder by animateColorAsState(
+        targetValue = when {
+            held -> colors.tertiary.copy(alpha = 0.34f)
+            active -> colors.primary.copy(alpha = 0.32f)
+            else -> colors.primary.copy(alpha = 0.18f)
+        },
+        animationSpec = tween(320),
+        label = "m3_avatar_backing_border"
+    )
 
     // Smooth choreographed entrance + state-driven presence (dims & shrinks slightly when on hold)
     var entered by remember { mutableStateOf(false) }
@@ -491,7 +560,7 @@ internal fun Material3CallerAvatar(
     val heroAlpha by animateFloatAsState(
         targetValue = when {
             !entered -> 0f
-            held -> 0.62f
+            held -> 0.68f
             else -> 1f
         },
         animationSpec = tween(260),
@@ -540,12 +609,8 @@ internal fun Material3CallerAvatar(
                         }
                     },
                 shape = cookieShape,
-                color = if (held) colors.tertiaryContainer.copy(alpha = 0.40f)
-                else colors.primaryContainer.copy(alpha = 0.42f),
-                border = BorderStroke(
-                    1.dp,
-                    if (held) colors.tertiary.copy(alpha = 0.24f) else colors.primary.copy(alpha = 0.18f)
-                )
+                color = backingTint,
+                border = BorderStroke(if (active || held) 1.5.dp else 1.dp, backingBorder)
             ) {}
 
             // Upright scalloped portrait
@@ -561,6 +626,27 @@ internal fun Material3CallerAvatar(
                 } else {
                     Box(contentAlignment = Alignment.Center) {
                         Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.50f))
+                    }
+                }
+            }
+
+            // Crisp On-Hold pause badge at bottom-end of the hero portrait
+            AnimatedVisibility(
+                visible = held,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.7f, animationSpec = spring(0.65f, 450f)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.7f)
+            ) {
+                Surface(
+                    modifier = Modifier.size(38.dp),
+                    shape = CircleShape,
+                    color = colors.tertiaryContainer,
+                    contentColor = colors.onTertiaryContainer,
+                    tonalElevation = 3.dp,
+                    border = BorderStroke(2.dp, colors.surfaceContainerLowest)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Symbol(DialerSymbol.Pause, modifier = Modifier.size(18.dp))
                     }
                 }
             }

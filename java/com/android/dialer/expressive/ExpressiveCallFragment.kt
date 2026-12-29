@@ -261,7 +261,11 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                     Modifier.fillMaxSize().dialerGlassSource(glassBackdrop),
                     fallbackPhotoResId
                 )
-                else if (material3) Material3CallerBackground(Modifier.fillMaxSize())
+                else if (material3) Material3CallerBackground(
+                    Modifier.fillMaxSize(),
+                    photo = photo,
+                    held = held || primaryCallState.state() == DialerCallState.ONHOLD
+                )
                 else if (colorOs17) ColorOsCallerBackground(
                     photo,
                     Modifier.fillMaxSize().dialerGlassSource(glassBackdrop),
@@ -435,16 +439,49 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             AndroidView(factory = { ctx -> FrameLayout(ctx).apply { id = R.id.incall_location_holder } },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = if (locationVisible) 120.dp else 0.dp))
                             if (secondaryInfoState.shouldShow()) {
-                                FilledTonalButton(onClick = { clickControl(BUTTON_SWITCH_TO_SECONDARY) },
-                                    colors = if (colorOs17 || oneUi9 || roundedControls) ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color.White.copy(alpha = .94f),
-                                        contentColor = Color.Black,
-                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .35f),
-                                        disabledContentColor = LocalContentColor.current.copy(alpha = .38f))
-                                    else ButtonDefaults.filledTonalButtonColors(),
-                                    enabled = isControlEnabled(BUTTON_SWITCH_TO_SECONDARY)) {
-                                    Symbol(DialerSymbol.Swap)
-                                    Text(secondaryInfoState.name() ?: stringResource(R.string.expressive_on_hold), Modifier.padding(start = 8.dp))
+                                if (material3) {
+                                    Surface(
+                                        onClick = { clickControl(BUTTON_SWITCH_TO_SECONDARY) },
+                                        enabled = isControlEnabled(BUTTON_SWITCH_TO_SECONDARY),
+                                        modifier = Modifier.padding(top = 12.dp),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f))
+                                    ) {
+                                        Row(
+                                            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Symbol(DialerSymbol.Swap, modifier = Modifier.size(18.dp))
+                                            Column {
+                                                Text(
+                                                    secondaryInfoState.name() ?: stringResource(R.string.expressive_on_hold),
+                                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    stringResource(R.string.expressive_swap),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    FilledTonalButton(onClick = { clickControl(BUTTON_SWITCH_TO_SECONDARY) },
+                                        colors = if (colorOs17 || oneUi9 || roundedControls) ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = Color.White.copy(alpha = .94f),
+                                            contentColor = Color.Black,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .35f),
+                                            disabledContentColor = LocalContentColor.current.copy(alpha = .38f))
+                                        else ButtonDefaults.filledTonalButtonColors(),
+                                        enabled = isControlEnabled(BUTTON_SWITCH_TO_SECONDARY)) {
+                                        Symbol(DialerSymbol.Swap)
+                                        Text(secondaryInfoState.name() ?: stringResource(R.string.expressive_on_hold), Modifier.padding(start = 8.dp))
+                                    }
                                 }
                             }
                         }, actions = {
@@ -752,6 +789,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                     )
                 }
                 if (showMaterial3MoreSheet) {
+                    val context = LocalContext.current
                     Material3MoreSheet(
                         onDismiss = { showMaterial3MoreSheet = false },
                         onActionClick = { actionId ->
@@ -759,7 +797,20 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         },
                         isControlEnabled = ::isControlEnabled,
                         held = held,
-                        onSendToVoicemail = if (voicemailManager?.canSendActiveCallToVoicemail(activeCall) == true) sendActiveToVoicemail else null
+                        onSendToVoicemail = if (voicemailManager?.canSendActiveCallToVoicemail(activeCall) == true) sendActiveToVoicemail else null,
+                        onCopyNumber = if (number.isNotBlank()) ({
+                            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(android.content.ClipData.newPlainText(name, number))
+                            Toast.makeText(context, R.string.expressive_number_copied, Toast.LENGTH_SHORT).show()
+                        }) else null,
+                        onSaveContact = if (number.isNotBlank() && !primaryInfoState.isLocalContact()) ({
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_INSERT_OR_EDIT).apply {
+                                    type = android.provider.ContactsContract.Contacts.CONTENT_ITEM_TYPE
+                                    putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, number)
+                                })
+                            }
+                        }) else null
                     )
                 }
                 if (showNosMoreSheet) {

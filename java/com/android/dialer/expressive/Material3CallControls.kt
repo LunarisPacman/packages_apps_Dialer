@@ -273,6 +273,7 @@ internal fun RowScope.Material3ConnectedCallButton(
     selected: Boolean = false,
     isRecording: Boolean = false,
     isHold: Boolean = false,
+    hasMenuHint: Boolean = false,
     position: Material3TilePosition = Material3TilePosition.Single,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -298,6 +299,7 @@ internal fun RowScope.Material3ConnectedCallButton(
         selected = selected,
         isRecording = isRecording,
         isHold = isHold,
+        hasMenuHint = hasMenuHint,
         position = position,
         onLongClick = onLongClick,
         interactionSource = interaction
@@ -314,6 +316,7 @@ internal fun Material3CallButton(
     selected: Boolean = false,
     isRecording: Boolean = false,
     isHold: Boolean = false,
+    hasMenuHint: Boolean = false,
     position: Material3TilePosition = Material3TilePosition.Single,
     onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null
@@ -465,15 +468,25 @@ internal fun Material3CallButton(
                     }
                 }
             }
-            Text(
-                text = label,
-                style = if (selected) MaterialTheme.typography.labelMediumEmphasized
-                else MaterialTheme.typography.labelMedium,
-                color = contentColor,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = if (selected) MaterialTheme.typography.labelMediumEmphasized
+                    else MaterialTheme.typography.labelMedium,
+                    color = contentColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (hasMenuHint) {
+                    CompositionLocalProvider(LocalContentColor provides contentColor.copy(alpha = 0.72f)) {
+                        Symbol(DialerSymbol.Expand, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
         }
         if (isRecording) {
             Box(
@@ -580,6 +593,7 @@ internal fun Material3CallControls(
 ) {
     val colors = MaterialTheme.colorScheme
     val audioDisplay = audioRouteButtonDisplay(audio, preferSpeakerWhenIdle = true)
+    val multiAudioRoutes = hasMultipleAudioRoutes(audio)
     var dockEntered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { dockEntered = true }
     val dockOffsetY by animateDpAsState(
@@ -632,6 +646,7 @@ internal fun Material3CallControls(
                             onLongClick = onSpeakerLongClick,
                             enabled = isControlEnabled(BUTTON_AUDIO),
                             selected = audioDisplay.selected,
+                            hasMenuHint = multiAudioRoutes,
                             position = Material3TilePosition.Start
                         )
                         Material3ConnectedCallButton(
@@ -668,6 +683,7 @@ internal fun Material3CallControls(
                             onLongClick = onSpeakerLongClick,
                             enabled = isControlEnabled(BUTTON_AUDIO),
                             selected = audioDisplay.selected,
+                            hasMenuHint = multiAudioRoutes,
                             position = Material3TilePosition.Start
                         )
                         Material3ConnectedCallButton(
@@ -739,7 +755,9 @@ internal fun Material3MoreSheet(
     onActionClick: (Int) -> Unit,
     isControlEnabled: (Int) -> Boolean,
     held: Boolean = false,
-    onSendToVoicemail: (() -> Unit)? = null
+    onSendToVoicemail: (() -> Unit)? = null,
+    onCopyNumber: (() -> Unit)? = null,
+    onSaveContact: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val allActions = buildList {
@@ -758,6 +776,12 @@ internal fun Material3MoreSheet(
         )
         candidates.forEach { item ->
             if (isControlEnabled(item.first)) add(item)
+        }
+        if (onCopyNumber != null) {
+            add(Triple(-2, DialerSymbol.Copy, R.string.expressive_copy_number))
+        }
+        if (onSaveContact != null) {
+            add(Triple(-3, DialerSymbol.Add, R.string.expressive_create_contact))
         }
     }
 
@@ -783,7 +807,12 @@ internal fun Material3MoreSheet(
                     Surface(
                         onClick = {
                             onDismiss()
-                            if (id == -1) onSendToVoicemail?.invoke() else onActionClick(id)
+                            when (id) {
+                                -1 -> onSendToVoicemail?.invoke()
+                                -2 -> onCopyNumber?.invoke()
+                                -3 -> onSaveContact?.invoke()
+                                else -> onActionClick(id)
+                            }
                         },
                         shape = dialerGroupedShape(index == 0, index == allActions.lastIndex),
                         color = if (active) colors.primaryContainer else colors.surfaceContainerLow,
