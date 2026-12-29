@@ -85,6 +85,7 @@ internal const val CALLER_STYLE_HYPEROS = "hyperos"
 internal const val CALLER_STYLE_ONEUI9 = "oneui9"
 internal const val CALLER_STYLE_COLOROS17 = "coloros17"
 internal const val CALLER_STYLE_NOS_REDESIGN = "nos_redesign"
+internal const val CALLER_STYLE_MATERIAL3 = "material3"
 internal const val ROUNDED_CALL_CONTROLS_KEY = "rounded_call_screen_controls"
 
 object CallerScreenStylePreferences {
@@ -96,7 +97,8 @@ object CallerScreenStylePreferences {
         val stored = preferences.getString(KEY, null)
         if (stored == CALLER_STYLE_FULLSCREEN || stored == CALLER_STYLE_COOKIE ||
             stored == CALLER_STYLE_HYPEROS || stored == CALLER_STYLE_ONEUI9 ||
-            stored == CALLER_STYLE_COLOROS17 || stored == CALLER_STYLE_NOS_REDESIGN)
+            stored == CALLER_STYLE_COLOROS17 || stored == CALLER_STYLE_NOS_REDESIGN ||
+            stored == CALLER_STYLE_MATERIAL3)
             return stored
         val style = if (preferences.getBoolean(LEGACY_KEY, true)) CALLER_STYLE_FULLSCREEN else CALLER_STYLE_COOKIE
         preferences.edit().putString(KEY, style).apply()
@@ -416,6 +418,59 @@ internal fun ColorOsCallerAvatar(
             } else {
                 Box(contentAlignment = Alignment.Center) {
                     Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.58f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Material3CallerBackground(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.background(
+            Brush.verticalGradient(
+                0.0f to colors.surfaceContainer,
+                0.38f to colors.surfaceContainerLow,
+                1.0f to colors.surfaceContainerLowest
+            )
+        )
+    )
+}
+
+@Composable
+internal fun Material3CallerAvatar(
+    photo: ImageBitmap?,
+    modifier: Modifier = Modifier,
+    fallbackPhotoResId: Int = 0,
+    ringing: Boolean = false
+) {
+    val colors = MaterialTheme.colorScheme
+    val painter = when {
+        photo != null -> remember(photo) { BitmapPainter(photo) }
+        fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
+        else -> null
+    }
+    val shape = RoundedCornerShape(36.dp)
+    RingingAvatarHalo(
+        ringing = ringing,
+        modifier = modifier,
+        haloColor = colors.primary,
+        cornerRadius = 36.dp
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = shape,
+            color = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+            tonalElevation = 2.dp,
+            border = BorderStroke(1.5.dp, colors.outlineVariant.copy(alpha = 0.55f))
+        ) {
+            if (painter != null) {
+                Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.54f))
                 }
             }
         }

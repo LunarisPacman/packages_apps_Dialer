@@ -45,6 +45,7 @@
         <item>@string/caller_screen_style_oneui9</item>
         <item>@string/caller_screen_style_coloros17</item>
         <item>@string/caller_screen_style_nos_redesign</item>
+        <item>@string/caller_screen_style_material3</item>
     </string-array>
 
     <string-array name="caller_screen_style_values" translatable="false">
@@ -54,6 +55,7 @@
         <item>oneui9</item>
         <item>coloros17</item>
         <item>nos_redesign</item>
+        <item>material3</item>
     </string-array>
 
     <string-array name="nav_item_entries">

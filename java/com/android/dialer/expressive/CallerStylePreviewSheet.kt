@@ -189,6 +189,62 @@ private fun StylePreviewCard(
 private fun CallerStyleMiniature(style: String) {
     val colors = MaterialTheme.colorScheme
     when (style) {
+        CALLER_STYLE_MATERIAL3 -> {
+            Column(
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(colors.surfaceContainer, colors.surfaceContainerLow, colors.surfaceContainerLowest)
+                        )
+                    )
+                    .padding(9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.primaryContainer)
+                            .border(0.8.dp, colors.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Alex", color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    Box(Modifier.width(24.dp).height(7.dp).clip(CircleShape).background(colors.primary))
+                }
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .border(0.75.dp, colors.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        repeat(4) { idx ->
+                            Box(
+                                Modifier.size(11.dp)
+                                    .clip(if (idx == 0) RoundedCornerShape(4.dp) else CircleShape)
+                                    .background(if (idx == 0) colors.primary else colors.surfaceContainerHighest)
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            Modifier.weight(1f).height(12.dp)
+                                .clip(CircleShape)
+                                .background(colors.secondaryContainer)
+                        )
+                        Box(
+                            Modifier.weight(1.4f).height(12.dp)
+                                .clip(CircleShape)
+                                .background(EndCallRed)
+                        )
+                    }
+                }
+            }
+        }
         CALLER_STYLE_NOS_REDESIGN -> {
             Column(
                 Modifier.fillMaxSize()

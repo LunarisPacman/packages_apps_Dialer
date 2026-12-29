@@ -190,6 +190,7 @@ class VoipCallActivity : FragmentActivity() {
         val oneUi9 = callerStyle == CALLER_STYLE_ONEUI9
         val colorOs17 = callerStyle == CALLER_STYLE_COLOROS17
         val nosRedesign = callerStyle == CALLER_STYLE_NOS_REDESIGN
+        val material3 = callerStyle == CALLER_STYLE_MATERIAL3
         val fullScreenCaller = callerStyle == CALLER_STYLE_FULLSCREEN || hyperOs || oneUi9 || colorOs17 || nosRedesign
         val glassBackdrop = rememberDialerGlassBackdrop()
 
@@ -296,6 +297,8 @@ class VoipCallActivity : FragmentActivity() {
             Box(Modifier.fillMaxSize()) {
                 if (nosRedesign) {
                     NosRedesignCallerBackground(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop))
+                } else if (material3) {
+                    Material3CallerBackground(Modifier.fillMaxSize())
                 } else if (colorOs17) {
                     ColorOsCallerBackground(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop))
                 } else if (oneUi9) {
@@ -428,10 +431,14 @@ class VoipCallActivity : FragmentActivity() {
                                         contentAlignment = Alignment.BottomEnd,
                                         modifier = Modifier.size(avatarSize)
                                     ) {
-                                        if (oneUi9 || colorOs17) {
-                                            OneUiCallerAvatar(photo, Modifier.fillMaxSize())
+                                        if (material3) {
+                                            Material3CallerAvatar(photo, Modifier.fillMaxSize(), ringing = call?.incoming == true)
+                                        } else if (colorOs17) {
+                                            ColorOsCallerAvatar(photo, Modifier.fillMaxSize(), ringing = call?.incoming == true)
+                                        } else if (oneUi9) {
+                                            OneUiCallerAvatar(photo, Modifier.fillMaxSize(), ringing = call?.incoming == true)
                                         } else if (hyperOs) {
-                                            HyperOsCallerAvatar(photo, Modifier.fillMaxSize())
+                                            HyperOsCallerAvatar(photo, Modifier.fillMaxSize(), ringing = call?.incoming == true)
                                         } else {
                                             RoundedCallerAvatar(photo, Modifier.fillMaxSize())
                                         }
@@ -668,6 +675,76 @@ class VoipCallActivity : FragmentActivity() {
                                                 width = endButtonWidth,
                                                 height = buttonSize,
                                                 glassBackdrop = glassBackdrop
+                                            )
+                                        }
+                                    }
+                                } else if (material3) {
+                                    val endAction = call.actions.firstOrNull {
+                                        it.title.contains("end", true) || it.title.contains("hang", true) ||
+                                        it.title.contains("decline", true) || it.title.contains("cancel", true)
+                                    } ?: call.actions.firstOrNull()
+                                    val canRecord = recordingEnabled && (call.recordingEligible || ownRecording?.busy == true)
+                                    val isRecording = ownRecording?.busy == true
+                                    val colors = MaterialTheme.colorScheme
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                        shape = RoundedCornerShape(32.dp),
+                                        color = colors.surfaceContainerHigh,
+                                        contentColor = colors.onSurface,
+                                        tonalElevation = 2.dp,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            colors.outlineVariant.copy(alpha = 0.35f)
+                                        )
+                                    ) {
+                                        Column(
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                Material3CallButton(
+                                                    symbol = activeAudioSymbol,
+                                                    label = activeAudioLabel,
+                                                    onClick = { handleAudioClick(call) },
+                                                    onLongClick = { openVoipAudioSheet() },
+                                                    selected = activeAudioSelected,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Material3CallButton(
+                                                    symbol = if (isMuted) DialerSymbol.MicOff else DialerSymbol.Mic,
+                                                    label = stringResource(R.string.expressive_mute),
+                                                    onClick = { handleMuteClick(call) },
+                                                    selected = isMuted,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (canRecord) {
+                                                    Material3CallButton(
+                                                        symbol = DialerSymbol.Record,
+                                                        label = stringResource(R.string.expressive_record),
+                                                        onClick = { handleRecordClick(call) },
+                                                        enabled = ownRecording?.saving != true && (isRecording || (!recording.busy && calls.size == 1)),
+                                                        selected = isRecording,
+                                                        isRecording = isRecording,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                                Material3CallButton(
+                                                    symbol = DialerSymbol.Message,
+                                                    label = call.appName,
+                                                    onClick = { openApp(call) },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            Material3EndCallButton(
+                                                onClick = {
+                                                    if (endAction != null) sendAction(call.token, endAction)
+                                                    else finish()
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
                                             )
                                         }
                                     }

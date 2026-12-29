@@ -135,6 +135,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                 val baseMarginDp = when {
                     roundedControls -> 176
                     style == CALLER_STYLE_COLOROS17 || style == CALLER_STYLE_ONEUI9 || style == CALLER_STYLE_NOS_REDESIGN -> 114
+                    style == CALLER_STYLE_MATERIAL3 -> 104
                     else -> 92
                 }
                 findViewById<FrameLayout>(R.id.incall_dialpad_container).updateLayoutParams<FrameLayout.LayoutParams> {
@@ -200,6 +201,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val oneUi9 = callerStyle == CALLER_STYLE_ONEUI9
         val colorOs17 = callerStyle == CALLER_STYLE_COLOROS17
         val nosRedesign = callerStyle == CALLER_STYLE_NOS_REDESIGN
+        val material3 = callerStyle == CALLER_STYLE_MATERIAL3
         val roundedControls = rememberRoundedCallControls()
         LaunchedEffect(roundedControls) { view?.let { ViewCompat.requestApplyInsets(it) } }
         val fullScreenCaller = callerStyle == CALLER_STYLE_FULLSCREEN || hyperOs || oneUi9 || colorOs17 || nosRedesign || customBackground != null
@@ -259,6 +261,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                     Modifier.fillMaxSize().dialerGlassSource(glassBackdrop),
                     fallbackPhotoResId
                 )
+                else if (material3) Material3CallerBackground(Modifier.fillMaxSize())
                 else if (colorOs17) ColorOsCallerBackground(
                     photo,
                     Modifier.fillMaxSize().dialerGlassSource(glassBackdrop),
@@ -280,19 +283,21 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         if (primaryInfoState.isSpam()) CarrierCallIdentity.SPAM_CONFIRMED
                         else primaryInfoState.carrierSpamStatus(), Modifier.fillMaxSize())
                 }
-                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = if (answering) 0.dp else if (nosRedesign) 235.dp else if (colorOs17) 200.dp else if (oneUi9) 116.dp else if (roundedControls) 168.dp else 88.dp)) {
+                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = if (answering) 0.dp else if (nosRedesign) 235.dp else if (material3) 216.dp else if (colorOs17) 200.dp else if (oneUi9) 116.dp else if (roundedControls) 168.dp else 88.dp)) {
                     val availableHeight = maxHeight
                     val compactIdentity = dialpad || availableHeight < 520.dp
                     val topInset = if (hyperOs && !compactIdentity)
                         (availableHeight * .16f).coerceIn(0.dp, 112.dp)
                     else if ((oneUi9 || colorOs17 || nosRedesign) && !compactIdentity)
                         (availableHeight * .10f).coerceIn(0.dp, 72.dp)
+                    else if (material3 && !compactIdentity)
+                        (availableHeight * .07f).coerceIn(0.dp, 48.dp)
                     else 0.dp
                     val avatarSize = minOf(if (compactIdentity) 64.dp else 150.dp, maxWidth / 3) * 1.2f
                     CallerContentLayout(
                         viewportHeight = (availableHeight - 32.dp - topInset).coerceAtLeast(0.dp),
                         centerOffset = (if (answering) 0.dp else 44.dp) - 48.dp,
-                        identityAtTop = fullScreenCaller || compactIdentity,
+                        identityAtTop = fullScreenCaller || material3 || compactIdentity,
                         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                             .padding(horizontal = 24.dp, vertical = 16.dp)
                             .padding(top = topInset),
@@ -330,7 +335,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                         }
                                     }
                                 }
-                                if (!fullScreenCaller) {
+                                if (!fullScreenCaller && !material3) {
                                     Spacer(Modifier.height(20.dp))
                                     CallerNameAndNumber(name, number, compactIdentity)
                                     Spacer(Modifier.height(16.dp))
@@ -338,7 +343,18 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                 }
                             }
                         }, identity = {
-                            if (!fullScreenCaller) {
+                            if (material3 && customBackground == null) {
+                                Material3CallerAvatar(
+                                    photo,
+                                    Modifier.size(if (compactIdentity) 80.dp else 128.dp),
+                                    fallbackPhotoResId,
+                                    ringing = answering
+                                )
+                                Spacer(Modifier.height(if (compactIdentity) 12.dp else 20.dp))
+                                CallerNameAndNumber(name, number, compactIdentity)
+                                Spacer(Modifier.height(12.dp))
+                                CallStatus(isVoicemail = isVoicemailActive)
+                            } else if (!fullScreenCaller) {
                                 RingingAvatarHalo(
                                     ringing = answering,
                                     modifier = Modifier.size(avatarSize),
@@ -422,8 +438,8 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         }, actions = {
                             if (answering) AnswerActions(
                                 glassBackdrop = if (colorOs17 || oneUi9 || nosRedesign || customBackground != null) glassBackdrop else null
-                            ) else if (colorOs17 || nosRedesign) {
-                                // ColorOS 17 and NOS-Redesign controls are rendered in the bottom bar
+                            ) else if (colorOs17 || nosRedesign || material3) {
+                                // ColorOS 17, NOS-Redesign, and Material 3 controls are rendered in the bottom bar
                             } else {
                                 if (isVoicemailActive) {
                                     FilledTonalButton(
@@ -552,10 +568,50 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                 }
                 var showColorOsMoreSheet by remember { mutableStateOf(false) }
                 var showNosMoreSheet by remember { mutableStateOf(false) }
+                var showMaterial3MoreSheet by remember { mutableStateOf(false) }
                 if (!answering) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
-                    .padding(horizontal = if (nosRedesign || colorOs17) 12.dp else 24.dp).padding(top = 16.dp,
-                        bottom = if (nosRedesign) 24.dp else if (colorOs17) 20.dp else if (oneUi9) 24.dp else if (roundedControls) 64.dp else 16.dp)) {
-                    if (nosRedesign) {
+                    .padding(horizontal = if (nosRedesign || colorOs17) 12.dp else if (material3) 16.dp else 24.dp).padding(top = 16.dp,
+                        bottom = if (nosRedesign) 24.dp else if (material3) 20.dp else if (colorOs17) 20.dp else if (oneUi9) 24.dp else if (roundedControls) 64.dp else 16.dp)) {
+                    if (material3) {
+                        val showControls = !dialpad && primaryInfoState.showInCallButtonGrid()
+                        AnimatedContent(
+                            targetState = showControls,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(200)))
+                                    .togetherWith(fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(140)))
+                            },
+                            label = "m3_bottom_controls"
+                        ) { controlsVisible ->
+                            if (controlsVisible) {
+                                Material3CallControls(
+                                    audio = audio ?: buttonDelegate.currentAudioState,
+                                    recording = recording,
+                                    dialpad = dialpad,
+                                    held = held,
+                                    endEnabled = endEnabled,
+                                    isVoicemailActive = isVoicemailActive,
+                                    onPickupVoicemail = pickupVoicemail,
+                                    isControlEnabled = ::isControlEnabled,
+                                    clickControl = ::clickControl,
+                                    endCall = ::endCall,
+                                    onSpeakerClick = { clickControl(BUTTON_AUDIO) },
+                                    onSpeakerLongClick = { showAudioRouteSelector() },
+                                    onDialpadClick = { buttonDelegate.showDialpadClicked(!dialpad) },
+                                    onMoreClick = { showMaterial3MoreSheet = true },
+                                    showMore = showMaterial3MoreSheet,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Material3EndCallButton(
+                                        onClick = { endCall() },
+                                        enabled = endEnabled,
+                                        modifier = Modifier.widthIn(min = 200.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else if (nosRedesign) {
                         val showControls = !dialpad && primaryInfoState.showInCallButtonGrid()
                         if (showControls) {
                             NosRedesignCallControls(
@@ -670,6 +726,17 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                         },
                         isControlEnabled = ::isControlEnabled,
                         audio = audio ?: buttonDelegate.currentAudioState,
+                        onSendToVoicemail = if (voicemailManager?.canSendActiveCallToVoicemail(activeCall) == true) sendActiveToVoicemail else null
+                    )
+                }
+                if (showMaterial3MoreSheet) {
+                    Material3MoreSheet(
+                        onDismiss = { showMaterial3MoreSheet = false },
+                        onActionClick = { actionId ->
+                            clickControl(actionId)
+                        },
+                        isControlEnabled = ::isControlEnabled,
+                        held = held,
                         onSendToVoicemail = if (voicemailManager?.canSendActiveCallToVoicemail(activeCall) == true) sendActiveToVoicemail else null
                     )
                 }
