@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.android.dialer.R
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @Composable
@@ -303,11 +304,64 @@ fun DialerHome(
                         onCall = onCall,
                         bottomInset = bottomClearance
                     )
-                    else -> LazyColumn(Modifier.fillMaxSize().then(
-                        keyboardScrollConnection?.let { Modifier.nestedScroll(it) } ?: Modifier
-                    ), contentPadding = PaddingValues(
-                        start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp + bottomClearance),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    else -> {
+                        val listState = rememberLazyListState()
+                        val scope = rememberCoroutineScope()
+                        val showContactSections = page == 3 && query.isBlank() && displayedContacts.isNotEmpty()
+                        val contactSectionIndexMap = remember(contactNameGroups, contacts, groupContactsByName, showContactSections) {
+                            if (!showContactSections) emptyMap()
+                            else linkedMapOf<String, Int>().apply {
+                                var cursor = 2 // create_contact + photo_hint
+                                var prev: String? = null
+                                if (groupContactsByName) {
+                                    contactNameGroups.forEach { group ->
+                                        val letter = contactSectionLetter(group.name)
+                                        if (letter != prev) {
+                                            putIfAbsent(letter, cursor)
+                                            cursor++
+                                            prev = letter
+                                        }
+                                        cursor++
+                                    }
+                                } else {
+                                    contacts.forEach { contact ->
+                                        val letter = contactSectionLetter(contact.name)
+                                        if (letter != prev) {
+                                            putIfAbsent(letter, cursor)
+                                            cursor++
+                                            prev = letter
+                                        }
+                                        cursor++
+                                    }
+                                }
+                            }
+                        }
+                        val sectionLetters = remember(contactSectionIndexMap) { contactSectionIndexMap.keys.toList() }
+                        val showAlphabetRail = showContactSections && sectionLetters.size >= 3
+                        val activeSectionLetter by remember(contactSectionIndexMap) {
+                            derivedStateOf {
+                                if (contactSectionIndexMap.isEmpty()) null
+                                else {
+                                    val visible = listState.firstVisibleItemIndex
+                                    contactSectionIndexMap.entries.lastOrNull { it.value <= visible }?.key
+                                        ?: contactSectionIndexMap.keys.firstOrNull()
+                                }
+                            }
+                        }
+                        Box(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().then(
+                                keyboardScrollConnection?.let { Modifier.nestedScroll(it) } ?: Modifier
+                            ),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = if (showAlphabetRail) 34.dp else 20.dp,
+                                top = 12.dp,
+                                bottom = 24.dp + bottomClearance
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                         if (page == 0) {
                             item {
                                 ExpressiveChoiceGroup(
@@ -436,10 +490,19 @@ fun DialerHome(
                                     }
                                 }
                             } else if (page == 3 && groupContactsByName) {
-                                itemsIndexed(contactNameGroups, key = { index, group ->
-                                    if (group.name.isNotBlank()) "contact_name:${group.name}" else "unnamed_contact:$index"
-                                }) { index, group ->
-                                    val shape = dialerGroupedShape(index == 0, index == contactNameGroups.lastIndex)
+                                val letters = if (showContactSections) {
+                                    contactNameGroups.map { contactSectionLetter(it.name) }
+                                } else emptyList()
+                                contactNameGroups.forEachIndexed { index, group ->
+                                    val first = if (showContactSections) index == 0 || letters[index - 1] != letters[index] else index == 0
+                                    val last = if (showContactSections) index == contactNameGroups.lastIndex || letters[index + 1] != letters[index] else index == contactNameGroups.lastIndex
+                                    if (showContactSections && first) {
+                                        val letter = letters[index]
+                                        item(key = "contact_section_${letter}_$index") { SectionLabel(letter) }
+                                    }
+                                    val itemKey = if (group.name.isNotBlank()) "contact_name:${group.name}" else "unnamed_contact:$index"
+                                    item(key = itemKey) {
+                                    val shape = dialerGroupedShape(first, last)
                                     if (group.people.size == 1) {
                                         val contact = group.people.first()
                                         ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
@@ -497,14 +560,45 @@ fun DialerHome(
                                             }
                                         }
                                     }
+                                    }
                                 }
-                            } else itemsIndexed(contacts, key = { _, contact -> "${contact.id}:${contact.number}" }) { index, contact ->
-                                ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
-                                    onCall = { placeCall(contact.number) },
-                                    query = query,
-                                    shape = dialerGroupedShape(index == 0, index == contacts.lastIndex),
-                                    modifier = Modifier.animateItem(placementSpec = null))
+                            } else {
+                                val letters = if (showContactSections) {
+                                    contacts.map { contactSectionLetter(it.name) }
+                                } else emptyList()
+                                contacts.forEachIndexed { index, contact ->
+                                    val first = if (showContactSections) index == 0 || letters[index - 1] != letters[index] else index == 0
+                                    val last = if (showContactSections) index == contacts.lastIndex || letters[index + 1] != letters[index] else index == contacts.lastIndex
+                                    if (showContactSections && first) {
+                                        val letter = letters[index]
+                                        item(key = "contact_flat_section_${letter}_$index") { SectionLabel(letter) }
+                                    }
+                                    item(key = "${contact.id}:${contact.number}") {
+                                        ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
+                                            onCall = { placeCall(contact.number) },
+                                            query = query,
+                                            shape = dialerGroupedShape(first, last),
+                                            modifier = Modifier.animateItem(placementSpec = null))
+                                    }
+                                }
                             }
+                        }
+                        }
+                        if (showAlphabetRail) {
+                            ContactsAlphabetRail(
+                                letters = sectionLetters,
+                                activeLetter = activeSectionLetter,
+                                onSelectLetter = { letter ->
+                                    val target = contactSectionIndexMap[letter]
+                                    if (target != null) {
+                                        scope.launch { listState.scrollToItem(target) }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 4.dp, bottom = bottomClearance / 2)
+                            )
+                        }
                         }
                     }
                 }
