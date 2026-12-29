@@ -19,9 +19,14 @@
     androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.android.dialer.expressive
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -30,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +52,23 @@ import com.android.dialer.sip.SipAccounts
 import kotlinx.coroutines.awaitCancellation
 
 private val DialpadSuggestionsHeight = 176.dp
+private val CLIPBOARD_PHONE_PATTERN = Regex("^[0-9+*#()./\\-\\s]{3,28}$")
+
+private fun readClipboardPhoneNumber(context: Context): String? {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
+    val description = clipboard.primaryClipDescription ?: return null
+    if (!description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
+        !description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)) {
+        return null
+    }
+    val raw = runCatching {
+        clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+    }.getOrNull() ?: return null
+    if (!CLIPBOARD_PHONE_PATTERN.matches(raw)) return null
+    val sanitized = sanitizeDialpadNumber(raw)
+    val digitCount = sanitized.count(Char::isDigit)
+    return sanitized.takeIf { digitCount in 3..20 }
+}
 
 @Composable
 internal fun DialpadSheet(
@@ -56,8 +79,14 @@ internal fun DialpadSheet(
 ) {
     DialerModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        val context = LocalContext.current
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(Unit) { keyboard?.hide() }
+        var clipboardSuggestion by remember { mutableStateOf<String?>(null) }
+        var clipboardDismissed by remember { mutableStateOf(false) }
+        LaunchedEffect(context) {
+            clipboardSuggestion = readClipboardPhoneNumber(context)
+        }
         var input by remember { mutableStateOf(TextFieldValue(digits, TextRange(digits.length))) }
         LaunchedEffect(digits) {
             if (input.text != digits) input = TextFieldValue(digits, TextRange(digits.length))
@@ -66,6 +95,21 @@ internal fun DialpadSheet(
             val normalized = normalizeDialpadInput(value)
             val accepted = onDigits(normalized.text)
             input = if (accepted == normalized.text) normalized else TextFieldValue(accepted, TextRange(accepted.length))
+        }
+        val showClipboardChip = !clipboardDismissed && digits.isBlank() && !clipboardSuggestion.isNullOrBlank()
+        val clipboardChip: @Composable () -> Unit = {
+            AnimatedVisibility(visible = showClipboardChip) {
+                clipboardSuggestion?.let { suggestion ->
+                    ClipboardNumberChip(
+                        number = suggestion,
+                        onPaste = {
+                            clipboardDismissed = true
+                            updateInput(TextFieldValue(suggestion, TextRange(suggestion.length)))
+                        },
+                        onDismiss = { clipboardDismissed = true }
+                    )
+                }
+            }
         }
         val numberMatches = remember(people, digits) {
             if (digits.isBlank() || SipAccounts.isAddress(digits)) emptyList()
@@ -98,6 +142,7 @@ internal fun DialpadSheet(
                             DialpadSuggestions(numberMatches, digits, onCall, onAddContact, grouped = true)
                         }
                     }
+                    clipboardChip()
                     DialpadNumberField(input, ::updateInput, inlineBackspace = false, onSipCall = onSipCall)
                     keypad()
                 }
@@ -109,12 +154,50 @@ internal fun DialpadSheet(
             }
         } else {
             Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+                clipboardChip()
                 DialpadNumberField(input, ::updateInput, inlineBackspace = true, onSipCall = onSipCall)
                 if (!SipAccounts.isAddress(digits)) {
                     DialpadSuggestions(numberMatches, digits, onCall, onAddContact)
                 }
                 keypad()
                 DialpadCallButton(digits, onCall, Modifier.fillMaxWidth().padding(vertical = 16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipboardNumberChip(
+    number: String,
+    onPaste: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            onClick = onPaste,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ) {
+            Row(
+                Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Symbol(DialerSymbol.Copy, modifier = Modifier.size(16.dp))
+                Text(
+                    stringResource(R.string.expressive_paste_clipboard_number, number),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Symbol(DialerSymbol.Close, stringResource(R.string.expressive_clear), Modifier.size(16.dp))
+                }
             }
         }
     }
