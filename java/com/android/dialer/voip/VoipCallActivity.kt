@@ -37,8 +37,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,7 +51,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,13 +121,22 @@ class VoipCallActivity : FragmentActivity() {
         val audioManager = remember { getSystemService(AudioManager::class.java) }
         var isMuted by remember { mutableStateOf(audioManager?.isMicrophoneMute == true) }
         var isSpeakerOn by remember { mutableStateOf(isSpeakerActive(audioManager)) }
+        var activeDevice by remember { mutableStateOf(currentCommunicationDevice(audioManager)) }
+        var audioDevices by remember { mutableStateOf(availableVoipAudioDevices(audioManager)) }
+        var showAudioRoutes by remember { mutableStateOf(false) }
+
+        fun refreshAudioState() {
+            isMuted = audioManager?.isMicrophoneMute == true
+            isSpeakerOn = isSpeakerActive(audioManager)
+            activeDevice = currentCommunicationDevice(audioManager)
+            audioDevices = availableVoipAudioDevices(audioManager)
+        }
 
         DisposableEffect(audioManager) {
             if (audioManager == null) return@DisposableEffect onDispose {}
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
-                    isMuted = audioManager.isMicrophoneMute
-                    isSpeakerOn = isSpeakerActive(audioManager)
+                    refreshAudioState()
                 }
             }
             val filter = IntentFilter().apply {
@@ -132,7 +148,7 @@ class VoipCallActivity : FragmentActivity() {
 
             val deviceListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val listener = AudioManager.OnCommunicationDeviceChangedListener { _ ->
-                    isSpeakerOn = isSpeakerActive(audioManager)
+                    refreshAudioState()
                 }
                 audioManager.addOnCommunicationDeviceChangedListener(
                     ContextCompat.getMainExecutor(this@VoipCallActivity), listener)
@@ -171,8 +187,71 @@ class VoipCallActivity : FragmentActivity() {
 
         val callerStyle = rememberCallerScreenStyle()
         val hyperOs = callerStyle == CALLER_STYLE_HYPEROS
+        val oneUi9 = callerStyle == CALLER_STYLE_ONEUI9
+        val colorOs17 = callerStyle == CALLER_STYLE_COLOROS17
         val nosRedesign = callerStyle == CALLER_STYLE_NOS_REDESIGN
-        val fullScreenCaller = callerStyle == CALLER_STYLE_FULLSCREEN || hyperOs || nosRedesign
+        val fullScreenCaller = callerStyle == CALLER_STYLE_FULLSCREEN || hyperOs || oneUi9 || colorOs17 || nosRedesign
+        val glassBackdrop = rememberDialerGlassBackdrop()
+
+        val hasBluetoothOrMultiRoute = remember(audioDevices) {
+            audioDevices.any { isBluetoothAudioDevice(it.type) } || audioDevices.size > 2
+        }
+        val activeAudioSymbol = when {
+            activeDevice != null && isBluetoothAudioDevice(activeDevice!!.type) -> DialerSymbol.Bluetooth
+            activeDevice != null && isWiredAudioDevice(activeDevice!!.type) -> DialerSymbol.Headset
+            isSpeakerOn -> DialerSymbol.Speaker
+            hasBluetoothOrMultiRoute -> DialerSymbol.Phone
+            else -> DialerSymbol.Speaker
+        }
+        val activeAudioLabel = stringResource(when {
+            activeDevice != null && isBluetoothAudioDevice(activeDevice!!.type) -> R.string.expressive_bluetooth
+            activeDevice != null && isWiredAudioDevice(activeDevice!!.type) -> R.string.expressive_headset
+            isSpeakerOn -> R.string.expressive_speaker
+            hasBluetoothOrMultiRoute -> R.string.expressive_audio
+            else -> R.string.expressive_speaker
+        })
+        val activeAudioSelected = isSpeakerOn || (activeDevice != null && isBluetoothAudioDevice(activeDevice!!.type))
+
+        fun handleAudioClick(targetCall: VoipCall) {
+            refreshAudioState()
+            if (hasBluetoothOrMultiRoute && audioDevices.isNotEmpty()) {
+                showAudioRoutes = true
+            } else {
+                val newSpeaker = !isSpeakerOn
+                setSpeakerActive(audioManager, newSpeaker)
+                refreshAudioState()
+                targetCall.actions.firstOrNull {
+                    it.title.contains("speaker", true)
+                }?.let { sendAction(targetCall.token, it) }
+            }
+        }
+
+        fun openVoipAudioSheet() {
+            refreshAudioState()
+            if (audioDevices.isNotEmpty()) showAudioRoutes = true
+        }
+
+        fun handleMuteClick(targetCall: VoipCall) {
+            val newMute = !isMuted
+            setMicMuted(audioManager, newMute)
+            refreshAudioState()
+            targetCall.actions.firstOrNull {
+                it.title.contains("mute", true) || it.title.contains("mic", true)
+            }?.let { sendAction(targetCall.token, it) }
+        }
+
+        fun handleRecordClick(targetCall: VoipCall) {
+            val isRecording = ownRecording?.busy == true
+            if (isRecording) VoipRecordingService.stop(this@VoipCallActivity)
+            else {
+                val missing = arrayOf(
+                    Manifest.permission.RECORD_AUDIO,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                if (missing.isEmpty()) VoipRecordingService.start(this@VoipCallActivity, targetCall.token)
+                else permissionRequest.launch(missing.toTypedArray())
+            }
+        }
 
         // 1. Resolve Contact Photo (DP): WhatsApp DP from notification -> ContactsContract -> CallerPhotoStore
         val number = remember(call?.contactUri) {
@@ -203,9 +282,11 @@ class VoipCallActivity : FragmentActivity() {
             drawableToBitmapSafe(appIconDrawable)?.asImageBitmap()
         }
 
-        val callerForeground = if (nosRedesign) Color.White
-            else if (hyperOs) rememberHyperOsForeground(photo, false)
-            else MaterialTheme.colorScheme.onSurface
+        val callerForeground = when {
+            oneUi9 || colorOs17 || nosRedesign -> Color.White
+            hyperOs -> rememberHyperOsForeground(photo, false)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
 
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -214,7 +295,11 @@ class VoipCallActivity : FragmentActivity() {
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (nosRedesign) {
-                    NosRedesignCallerBackground(photo, Modifier.fillMaxSize())
+                    NosRedesignCallerBackground(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop))
+                } else if (colorOs17) {
+                    ColorOsCallerBackground(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop))
+                } else if (oneUi9) {
+                    OneUiCallerBackground(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop))
                 } else if (hyperOs) {
                     HyperOsCallerBackground(photo, Modifier.fillMaxSize())
                 } else if (fullScreenCaller) {
@@ -226,7 +311,7 @@ class VoipCallActivity : FragmentActivity() {
                 ) {
                     val availableHeight = maxHeight
                     val compactIdentity = availableHeight < 560.dp
-                    val topInset = if ((hyperOs || nosRedesign) && !compactIdentity)
+                    val topInset = if ((hyperOs || oneUi9 || colorOs17 || nosRedesign) && !compactIdentity)
                         (availableHeight * .12f).coerceIn(0.dp, 80.dp) else 0.dp
                     val avatarSize = minOf(if (compactIdentity) 96.dp else 144.dp, maxWidth / 2.6f)
 
@@ -343,7 +428,9 @@ class VoipCallActivity : FragmentActivity() {
                                         contentAlignment = Alignment.BottomEnd,
                                         modifier = Modifier.size(avatarSize)
                                     ) {
-                                        if (hyperOs) {
+                                        if (oneUi9 || colorOs17) {
+                                            OneUiCallerAvatar(photo, Modifier.fillMaxSize())
+                                        } else if (hyperOs) {
                                             HyperOsCallerAvatar(photo, Modifier.fillMaxSize())
                                         } else {
                                             RoundedCallerAvatar(photo, Modifier.fillMaxSize())
@@ -546,18 +633,13 @@ class VoipCallActivity : FragmentActivity() {
                                                 )
                                             }
                                             NosRedesignCallButton(
-                                                symbol = DialerSymbol.Speaker,
-                                                label = stringResource(R.string.expressive_speaker),
-                                                onClick = {
-                                                    val newSpeaker = !isSpeakerOn
-                                                    setSpeakerActive(audioManager, newSpeaker)
-                                                    isSpeakerOn = isSpeakerActive(audioManager)
-                                                    call.actions.firstOrNull {
-                                                        it.title.contains("speaker", true)
-                                                    }?.let { sendAction(call.token, it) }
-                                                },
-                                                selected = isSpeakerOn,
-                                                size = buttonSize
+                                                symbol = activeAudioSymbol,
+                                                label = activeAudioLabel,
+                                                onClick = { handleAudioClick(call) },
+                                                onLongClick = { openVoipAudioSheet() },
+                                                selected = activeAudioSelected,
+                                                size = buttonSize,
+                                                glassBackdrop = glassBackdrop
                                             )
                                         }
 
@@ -569,16 +651,10 @@ class VoipCallActivity : FragmentActivity() {
                                             NosRedesignCallButton(
                                                 symbol = if (isMuted) DialerSymbol.MicOff else DialerSymbol.Mic,
                                                 label = stringResource(R.string.expressive_mute),
-                                                onClick = {
-                                                    val newMute = !isMuted
-                                                    setMicMuted(audioManager, newMute)
-                                                    isMuted = audioManager?.isMicrophoneMute == true
-                                                    call.actions.firstOrNull {
-                                                        it.title.contains("mute", true) || it.title.contains("mic", true)
-                                                    }?.let { sendAction(call.token, it) }
-                                                },
+                                                onClick = { handleMuteClick(call) },
                                                 selected = isMuted,
-                                                size = buttonSize
+                                                size = buttonSize,
+                                                glassBackdrop = glassBackdrop
                                             )
                                             val endAction = call.actions.firstOrNull {
                                                 it.title.contains("end", true) || it.title.contains("hang", true) ||
@@ -590,28 +666,189 @@ class VoipCallActivity : FragmentActivity() {
                                                     else finish()
                                                 },
                                                 width = endButtonWidth,
-                                                height = buttonSize
+                                                height = buttonSize,
+                                                glassBackdrop = glassBackdrop
                                             )
                                         }
+                                    }
+                                } else if (colorOs17) {
+                                    val endAction = call.actions.firstOrNull {
+                                        it.title.contains("end", true) || it.title.contains("hang", true) ||
+                                        it.title.contains("decline", true) || it.title.contains("cancel", true)
+                                    } ?: call.actions.firstOrNull()
+                                    val canRecord = recordingEnabled && (call.recordingEligible || ownRecording?.busy == true)
+                                    val isRecording = ownRecording?.busy == true
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(22.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            ColorOsCallButton(
+                                                symbol = if (isMuted) DialerSymbol.MicOff else DialerSymbol.Mic,
+                                                label = stringResource(R.string.expressive_mute),
+                                                onClick = { handleMuteClick(call) },
+                                                selected = isMuted,
+                                                glassBackdrop = glassBackdrop,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (canRecord) {
+                                                ColorOsCallButton(
+                                                    symbol = DialerSymbol.Waveform,
+                                                    label = stringResource(R.string.expressive_record),
+                                                    onClick = { handleRecordClick(call) },
+                                                    enabled = ownRecording?.saving != true && (isRecording || (!recording.busy && calls.size == 1)),
+                                                    selected = isRecording,
+                                                    isRecording = isRecording,
+                                                    glassBackdrop = glassBackdrop,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            ColorOsCallButton(
+                                                symbol = DialerSymbol.Message,
+                                                label = call.appName,
+                                                onClick = { openApp(call) },
+                                                glassBackdrop = glassBackdrop,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            ColorOsCallButton(
+                                                symbol = activeAudioSymbol,
+                                                label = activeAudioLabel,
+                                                onClick = { handleAudioClick(call) },
+                                                onLongClick = { openVoipAudioSheet() },
+                                                selected = activeAudioSelected,
+                                                glassBackdrop = glassBackdrop,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            ColorOsEndCallButton(
+                                                onClick = {
+                                                    if (endAction != null) sendAction(call.token, endAction)
+                                                    else finish()
+                                                },
+                                                glassBackdrop = glassBackdrop,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                } else if (oneUi9) {
+                                    val endAction = call.actions.firstOrNull {
+                                        it.title.contains("end", true) || it.title.contains("hang", true) ||
+                                        it.title.contains("decline", true) || it.title.contains("cancel", true)
+                                    } ?: call.actions.firstOrNull()
+                                    val canRecord = recordingEnabled && (call.recordingEligible || ownRecording?.busy == true)
+                                    val isRecording = ownRecording?.busy == true
+                                    val btDevice = audioDevices.firstOrNull { isBluetoothAudioDevice(it.type) }
+                                    val isBluetoothActive = activeDevice != null && isBluetoothAudioDevice(activeDevice!!.type)
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                                    ) {
+                                        OneUiCallCard(Modifier.fillMaxWidth(), glassBackdrop = glassBackdrop) {
+                                            Column(
+                                                Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    OneUiCallButton(
+                                                        symbol = if (isMuted) DialerSymbol.MicOff else DialerSymbol.Mic,
+                                                        label = stringResource(R.string.expressive_mute),
+                                                        onClick = { handleMuteClick(call) },
+                                                        selected = isMuted,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    OneUiCallButton(
+                                                        symbol = DialerSymbol.Bluetooth,
+                                                        label = stringResource(R.string.expressive_bluetooth),
+                                                        onClick = {
+                                                            refreshAudioState()
+                                                            val btDevices = audioDevices.filter { isBluetoothAudioDevice(it.type) }
+                                                            if (btDevices.size != 1) {
+                                                                openVoipAudioSheet()
+                                                            } else if (isBluetoothActive) {
+                                                                setSpeakerActive(audioManager, false)
+                                                                refreshAudioState()
+                                                            } else {
+                                                                selectCommunicationDevice(audioManager, btDevices.first())
+                                                                refreshAudioState()
+                                                            }
+                                                        },
+                                                        onLongClick = { openVoipAudioSheet() },
+                                                        selected = isBluetoothActive,
+                                                        enabled = btDevice != null || audioDevices.isNotEmpty(),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    OneUiCallButton(
+                                                        symbol = DialerSymbol.Speaker,
+                                                        label = stringResource(R.string.expressive_speaker),
+                                                        onClick = {
+                                                            setSpeakerActive(audioManager, !isSpeakerOn)
+                                                            refreshAudioState()
+                                                            call.actions.firstOrNull {
+                                                                it.title.contains("speaker", true)
+                                                            }?.let { sendAction(call.token, it) }
+                                                        },
+                                                        onLongClick = { openVoipAudioSheet() },
+                                                        selected = isSpeakerOn,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    OneUiCallButton(
+                                                        symbol = DialerSymbol.Message,
+                                                        label = call.appName,
+                                                        onClick = { openApp(call) },
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    if (canRecord) {
+                                                        OneUiCallButton(
+                                                            symbol = if (isRecording) DialerSymbol.Stop else DialerSymbol.Record,
+                                                            label = stringResource(if (isRecording) R.string.expressive_stop_recording else R.string.expressive_record),
+                                                            onClick = { handleRecordClick(call) },
+                                                            selected = isRecording,
+                                                            enabled = ownRecording?.saving != true && (isRecording || (!recording.busy && calls.size == 1)),
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    } else {
+                                                        Spacer(Modifier.weight(1f))
+                                                    }
+                                                    Spacer(Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                        OneUiEndCallButton(
+                                            onClick = {
+                                                if (endAction != null) sendAction(call.token, endAction)
+                                                else finish()
+                                            },
+                                            glassBackdrop = glassBackdrop
+                                        )
                                     }
                                 } else {
                                     // Ongoing Call Controls: Expressive Control Tiles Grid + End Call Button
 
-                                    // Row 1: Primary Audio Controls (Mute & Speaker)
+                                    // Row 1: Primary Audio Controls (Mute & Audio/Speaker)
                                     Row(
                                         modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         // Tile 1: Mute
                                         ExpressiveTile(
-                                            onClick = {
-                                                val newMute = !isMuted
-                                                setMicMuted(audioManager, newMute)
-                                                isMuted = audioManager?.isMicrophoneMute == true
-                                                call.actions.firstOrNull {
-                                                    it.title.contains("mute", true) || it.title.contains("mic", true)
-                                                }?.let { sendAction(call.token, it) }
-                                            },
+                                            onClick = { handleMuteClick(call) },
                                             selected = isMuted,
                                             modifier = Modifier.weight(1f).heightIn(min = 72.dp),
                                             color = if (isMuted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -632,29 +869,23 @@ class VoipCallActivity : FragmentActivity() {
                                             }
                                         }
 
-                                        // Tile 2: Speaker
+                                        // Tile 2: Audio Route / Speaker
                                         ExpressiveTile(
-                                            onClick = {
-                                                val newSpeaker = !isSpeakerOn
-                                                setSpeakerActive(audioManager, newSpeaker)
-                                                isSpeakerOn = isSpeakerActive(audioManager)
-                                                call.actions.firstOrNull {
-                                                    it.title.contains("speaker", true)
-                                                }?.let { sendAction(call.token, it) }
-                                            },
-                                            selected = isSpeakerOn,
+                                            onClick = { handleAudioClick(call) },
+                                            onLongClick = { openVoipAudioSheet() },
+                                            selected = activeAudioSelected,
                                             modifier = Modifier.weight(1f).heightIn(min = 72.dp),
-                                            color = if (isSpeakerOn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            contentColor = if (isSpeakerOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                            color = if (activeAudioSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = if (activeAudioSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                         ) {
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Symbol(DialerSymbol.Speaker)
+                                                Symbol(activeAudioSymbol)
                                                 Text(
-                                                    stringResource(R.string.expressive_speaker),
-                                                    style = if (isSpeakerOn) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium,
+                                                    activeAudioLabel,
+                                                    style = if (activeAudioSelected) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium,
                                                     textAlign = TextAlign.Center,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -812,6 +1043,111 @@ class VoipCallActivity : FragmentActivity() {
                         }
                     )
                 }
+                if (showAudioRoutes && audioDevices.isNotEmpty()) {
+                    VoipAudioRouteSheet(
+                        devices = audioDevices,
+                        activeDevice = activeDevice,
+                        isSpeakerOn = isSpeakerOn,
+                        onDismiss = { showAudioRoutes = false },
+                        onSelect = { device ->
+                            showAudioRoutes = false
+                            selectCommunicationDevice(audioManager, device)
+                            refreshAudioState()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun VoipAudioRouteSheet(
+        devices: List<AudioDeviceInfo>,
+        activeDevice: AudioDeviceInfo?,
+        isSpeakerOn: Boolean,
+        onDismiss: () -> Unit,
+        onSelect: (AudioDeviceInfo) -> Unit
+    ) {
+        val earpieceLabel = stringResource(R.string.expressive_earpiece)
+        val headsetLabel = stringResource(R.string.expressive_headset)
+        val bluetoothLabel = stringResource(R.string.expressive_bluetooth)
+        val speakerLabel = stringResource(R.string.expressive_speaker)
+        val haptic = LocalHapticFeedback.current
+        DialerModalBottomSheet(onDismissRequest = onDismiss) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text(
+                    stringResource(R.string.expressive_choose_audio),
+                    Modifier.padding(bottom = 16.dp),
+                    style = MaterialTheme.typography.headlineSmallEmphasized
+                )
+                Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    devices.forEachIndexed { index, device ->
+                        val isSelected = if (activeDevice != null) {
+                            activeDevice.id == device.id
+                        } else {
+                            isSpeakerOn && device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                        }
+                        val icon = when {
+                            isBluetoothAudioDevice(device.type) -> DialerSymbol.Bluetooth
+                            isWiredAudioDevice(device.type) -> DialerSymbol.Headset
+                            device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> DialerSymbol.Speaker
+                            else -> DialerSymbol.Phone
+                        }
+                        val label = when {
+                            isBluetoothAudioDevice(device.type) ->
+                                device.productName?.toString()?.takeIf { it.isNotBlank() } ?: bluetoothLabel
+                            isWiredAudioDevice(device.type) -> headsetLabel
+                            device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> speakerLabel
+                            else -> earpieceLabel
+                        }
+                        val container by animateColorAsState(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "voip audio bg"
+                        )
+                        val content by animateColorAsState(
+                            if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
+                            MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "voip audio fg"
+                        )
+                        val interaction = remember { MutableInteractionSource() }
+                        Surface(
+                            shape = dialerGroupedShape(index == 0, index == devices.lastIndex),
+                            color = container,
+                            contentColor = content
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .selectable(
+                                        selected = isSelected,
+                                        interactionSource = interaction,
+                                        indication = LocalIndication.current,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelect(device)
+                                        }
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Symbol(icon)
+                                Text(
+                                    label,
+                                    Modifier.weight(1f).padding(horizontal = 16.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = if (isSelected) MaterialTheme.typography.titleMediumEmphasized
+                                    else MaterialTheme.typography.titleMedium
+                                )
+                                if (isSelected) Symbol(DialerSymbol.Check, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -928,6 +1264,54 @@ class VoipCallActivity : FragmentActivity() {
         val token = intent.getStringExtra(VoipNotificationListener.EXTRA_TOKEN)
         if (token == null || VoipCalls.find(token) == null) {
             resetAudioState(getSystemService(AudioManager::class.java))
+        }
+    }
+
+    private fun isBluetoothAudioDevice(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+            type == AudioDeviceInfo.TYPE_HEARING_AID
+
+    private fun isWiredAudioDevice(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            type == AudioDeviceInfo.TYPE_USB_HEADSET
+
+    private fun currentCommunicationDevice(audioManager: AudioManager?): AudioDeviceInfo? =
+        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { audioManager.communicationDevice }.getOrNull()
+        } else null
+
+    private fun availableVoipAudioDevices(audioManager: AudioManager?): List<AudioDeviceInfo> {
+        if (audioManager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyList()
+        val raw = runCatching { audioManager.availableCommunicationDevices }.getOrDefault(emptyList())
+        val seenNonBtTypes = mutableSetOf<Int>()
+        val result = mutableListOf<AudioDeviceInfo>()
+        raw.filter { isBluetoothAudioDevice(it.type) }.distinctBy { it.id }.forEach { result += it }
+        raw.forEach { device ->
+            val category = when {
+                device.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> 1
+                isWiredAudioDevice(device.type) -> 2
+                device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> 3
+                else -> 0
+            }
+            if (category != 0 && seenNonBtTypes.add(category)) {
+                result += device
+            }
+        }
+        return result
+    }
+
+    private fun selectCommunicationDevice(audioManager: AudioManager?, device: AudioDeviceInfo) {
+        if (audioManager == null) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audioManager.setCommunicationDevice(device)
+            }
+            @Suppress("DEPRECATION")
+            audioManager.isSpeakerphoneOn = device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        } catch (e: Throwable) {
+            Log.w("VoipCallActivity", "Failed to select communication device", e)
         }
     }
 
