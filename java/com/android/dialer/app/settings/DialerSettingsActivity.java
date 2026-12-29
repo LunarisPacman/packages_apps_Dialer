@@ -214,6 +214,14 @@ public class DialerSettingsActivity extends BaseActivity implements
       callStatistics.setIntent(new Intent(requireContext(), CallStatsActivity.class));
       callStatistics.setIconSpaceReserved(false);
       getPreferenceScreen().addPreference(callStatistics);
+
+      Preference allRecordings = new Preference(getContext());
+      allRecordings.setKey("all_call_recordings");
+      allRecordings.setTitle(R.string.expressive_all_recordings_title);
+      allRecordings.setSummary(R.string.expressive_all_recordings_summary);
+      allRecordings.setIntent(new Intent(requireContext(), com.android.dialer.expressive.AllCallRecordingsActivity.class));
+      allRecordings.setIconSpaceReserved(false);
+      getPreferenceScreen().addPreference(allRecordings);
     }
 
     @Override

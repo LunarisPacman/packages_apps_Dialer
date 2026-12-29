@@ -176,6 +176,11 @@
     <string name="expressive_close_history">Close call history</string>
     <string name="expressive_call_recording">Call Recording</string>
     <string name="expressive_call_recordings">Call Recordings</string>
+    <string name="expressive_all_recordings_title">All call recordings</string>
+    <string name="expressive_all_recordings_summary">Search, play, share, and manage all saved call recordings</string>
+    <string name="expressive_all_recordings_count">%1$d recordings</string>
+    <string name="expressive_all_recordings_storage">Total storage · %1$s</string>
+    <string name="expressive_all_recordings_empty">No call recordings yet</string>
     <string name="expressive_close_recordings">Close call recordings</string>
     <string name="expressive_auto_call_recording">Auto Call Recording</string>
     <string name="expressive_auto_call_recording_body">Automatically record future incoming and outgoing calls for this number. This choice takes priority over the auto recording mode, even when automatic recording is off.</string>

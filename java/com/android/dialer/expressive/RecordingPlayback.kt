@@ -40,6 +40,8 @@ internal class RecordingPlayback(private val context: Context) {
         private set
     var durationMillis by mutableIntStateOf(0)
         private set
+    var playbackSpeed by mutableStateOf(1f)
+        private set
     private var player: MediaPlayer? = null
     private var focus: AudioFocusRequest? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -78,6 +80,7 @@ internal class RecordingPlayback(private val context: Context) {
                         focus = request
                         if (audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                             durationMillis = ready.duration.coerceAtLeast(0)
+                            runCatching { ready.playbackParams = ready.playbackParams.setSpeed(playbackSpeed) }
                             ready.start()
                             preparing = false
                             handler.post(updateProgress)
@@ -92,6 +95,14 @@ internal class RecordingPlayback(private val context: Context) {
             }
             next.prepareAsync()
         } catch (_: Exception) { fail() }
+    }
+
+    fun setSpeed(speed: Float) {
+        playbackSpeed = speed
+        val current = player ?: return
+        if (!preparing) {
+            runCatching { current.playbackParams = current.playbackParams.setSpeed(speed) }
+        }
     }
 
     private fun fail() {

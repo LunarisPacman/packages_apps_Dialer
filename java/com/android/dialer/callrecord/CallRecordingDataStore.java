@@ -170,6 +170,32 @@ public class CallRecordingDataStore {
     return recordings;
   }
 
+  public List<CallRecording> getAllRecordings() {
+    List<CallRecording> recordings = new ArrayList<>();
+    try (Cursor cursor = mDatabase.query(
+        CallRecordingsContract.CallRecording.TABLE_NAME,
+        new String[] {
+          CallRecordingsContract.CallRecording.COLUMN_NAME_PHONE_NUMBER,
+          CallRecordingsContract.CallRecording.COLUMN_NAME_CALL_DATE,
+          CallRecordingsContract.CallRecording.COLUMN_NAME_RECORDING_FILENAME,
+          CallRecordingsContract.CallRecording.COLUMN_NAME_CREATION_DATE,
+          CallRecordingsContract.CallRecording.COLUMN_NAME_MEDIA_ID
+        },
+        CallRecordingsContract.CallRecording.COLUMN_NAME_MEDIA_ID + " > 0",
+        null, null, null,
+        CallRecordingsContract.CallRecording.COLUMN_NAME_CALL_DATE + " DESC, "
+            + CallRecordingsContract.CallRecording.COLUMN_NAME_CREATION_DATE + " DESC, "
+            + CallRecordingsContract.CallRecording._ID + " DESC")) {
+      while (cursor.moveToNext()) {
+        recordings.add(new CallRecording(cursor.getString(0), cursor.getLong(1),
+            cursor.getString(2), cursor.getLong(3), cursor.getLong(4)));
+      }
+    } catch (SQLiteException e) {
+      Log.w(TAG, "Failed to load all recordings", e);
+    }
+    return recordings;
+  }
+
   public Set<String> getRecordedNumberKeys(String countryIso) {
     Set<String> keys = new HashSet<>();
     try (Cursor cursor = mDatabase.query(true,
