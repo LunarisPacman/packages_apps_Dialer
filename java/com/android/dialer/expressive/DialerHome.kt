@@ -188,6 +188,13 @@ fun DialerHome(
         dismissSearchInput()
         onCall(number)
     }
+    var quickSimNumber by remember { mutableStateOf<String?>(null) }
+    fun openQuickSimFor(number: String) {
+        if (simOptions.size > 1 && number.isNotBlank()) {
+            dismissSearchInput()
+            quickSimNumber = number
+        }
+    }
     Scaffold(containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
@@ -760,13 +767,6 @@ fun DialerHome(
         }
     }
     var selectedDialpadSim by remember { mutableStateOf<PhoneAccountHandle?>(null) }
-    var quickSimNumber by remember { mutableStateOf<String?>(null) }
-    fun openQuickSimFor(number: String) {
-        if (simOptions.size > 1 && number.isNotBlank()) {
-            dismissSearchInput()
-            quickSimNumber = number
-        }
-    }
     LaunchedEffect(simOptions) {
         if (selectedDialpadSim != null && simOptions.none { it.handle == selectedDialpadSim }) {
             selectedDialpadSim = null
