@@ -294,4 +294,8 @@
     <string name="expressive_contact_background_set_success">Call background set for contact</string>
     <string name="expressive_contact_background_set_failed">Couldn’t set call background</string>
     <string name="expressive_contact_background_removed">Call background removed for contact</string>
+    <string name="expressive_set_contact_ringtone">Set contact ringtone</string>
+    <string name="expressive_contact_ringtone_value">Ringtone · %1$s</string>
+    <string name="expressive_contact_ringtone_saved">Contact ringtone updated</string>
+    <string name="expressive_contact_ringtone_silent">Silent</string>
 </resources>

@@ -17,8 +17,10 @@
 package com.android.dialer.expressive
 
 import android.Manifest
+import android.app.Activity
 import android.content.*
 import android.database.ContentObserver
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.*
 import android.provider.CallLog.Calls
@@ -98,7 +100,29 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
         }
     }
     private var backgroundNumber: String? = null
+    private var ringtoneContactId: Long? = null
     private val contactBackgroundStore by lazy { ContactBackgroundStore(activity) }
+    private val ringtonePicker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val contactId = ringtoneContactId
+        ringtoneContactId = null
+        if (result.resultCode == Activity.RESULT_OK && contactId != null) {
+            val picked = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            write(Manifest.permission.WRITE_CONTACTS) {
+                withContext(Dispatchers.IO) {
+                    val values = ContentValues().apply {
+                        put(ContactsContract.Contacts.CUSTOM_RINGTONE, picked?.toString())
+                    }
+                    activity.contentResolver.update(
+                        ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId),
+                        values,
+                        null,
+                        null
+                    )
+                }
+                Toast.makeText(activity, R.string.expressive_contact_ringtone_saved, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     private val backgroundPicker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val number = backgroundNumber
         backgroundNumber = null
@@ -210,6 +234,7 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
                             contactBackgroundStore.remove(number)
                             Toast.makeText(activity, R.string.expressive_contact_background_removed, Toast.LENGTH_SHORT).show()
                         } },
+                        onRingtone = { person -> openRingtonePicker(person) },
                         onAutoRecording = { number, enabled, completed ->
                             val action: suspend () -> Unit = {
                                 withContext(Dispatchers.IO) {
@@ -250,6 +275,34 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
     private fun voicemail() {
         PreCall.start(activity, CallIntentBuilder.forVoicemail(CallInitiationType.Type.VOICEMAIL_LOG))
     }
+    private fun openRingtonePicker(person: Person) {
+        ringtoneContactId = person.id
+        activity.lifecycleScope.launch {
+            val existing = withContext(Dispatchers.IO) {
+                runCatching {
+                    activity.contentResolver.query(
+                        ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, person.id),
+                        arrayOf(ContactsContract.Contacts.CUSTOM_RINGTONE),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+                        else null
+                    }
+                }.getOrNull()
+            }
+            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, person.name)
+            }
+            try { ringtonePicker.launch(intent) }
+            catch (_: ActivityNotFoundException) { ringtoneContactId = null; fail() }
+        }
+    }
+
     private fun launch(intent: Intent) {
         try { activity.startActivity(intent) }
         catch (_: ActivityNotFoundException) { fail() }

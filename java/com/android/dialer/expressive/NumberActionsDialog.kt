@@ -21,6 +21,10 @@
 
 package com.android.dialer.expressive
 
+import android.content.ContentUris
+import android.media.RingtoneManager
+import android.net.Uri
+import android.provider.ContactsContract
 import android.telecom.PhoneAccountHandle
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
@@ -50,7 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.dialer.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class SheetActionItem(
     val icon: DialerSymbol,
@@ -73,7 +79,9 @@ internal fun NumberActionsDialog(
     onRecordings: () -> Unit,
     onRemind: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
-    simOptions: List<SimOption> = emptyList()
+    simOptions: List<SimOption> = emptyList(),
+    contactId: Long? = null,
+    onRingtone: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val repository = remember(context) { DialerRepository(context) }
@@ -83,9 +91,31 @@ internal fun NumberActionsDialog(
     var changingBlock by remember(number) { mutableStateOf(false) }
     var preferredSim by remember(number) { mutableStateOf<PhoneAccountHandle?>(null) }
     var showSimPicker by remember(number) { mutableStateOf(false) }
-    LaunchedEffect(number) {
+    var ringtoneTitle by remember(contactId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(number, contactId) {
         preferredSim = if (simOptions.size > 1 && number.isNotBlank()) {
             PreferredSimStore.getPreferredSim(context, number)
+        } else null
+        ringtoneTitle = if (contactId != null) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.query(
+                        ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId),
+                        arrayOf(ContactsContract.Contacts.CUSTOM_RINGTONE),
+                        null, null, null
+                    )?.use { cursor ->
+                        if (!cursor.moveToFirst()) null
+                        else {
+                            val raw = cursor.getString(0)
+                            when {
+                                raw == null -> null
+                                raw.isEmpty() -> context.getString(R.string.expressive_contact_ringtone_silent)
+                                else -> RingtoneManager.getRingtone(context, Uri.parse(raw))?.getTitle(context)
+                            }
+                        }
+                    }
+                }.getOrNull()
+            }
         } else null
         blockState = try { repository.blockState(number) }
         catch (e: CancellationException) { throw e }
@@ -113,10 +143,16 @@ internal fun NumberActionsDialog(
     val preferredSimLabel = simOptions.firstOrNull { it.handle == preferredSim }?.let {
         stringResource(R.string.expressive_preferred_sim_value, it.label)
     } ?: stringResource(R.string.expressive_preferred_sim)
+    val ringtoneLabel = ringtoneTitle?.takeIf { it.isNotBlank() }?.let {
+        stringResource(R.string.expressive_contact_ringtone_value, it)
+    } ?: stringResource(R.string.expressive_set_contact_ringtone)
     val secondaryActions = buildList {
         if (onRemind != null) add(SheetActionItem(DialerSymbol.Bell, remindLabel, onClick = onRemind))
         if (simOptions.size > 1 && number.isNotBlank()) {
             add(SheetActionItem(DialerSymbol.Sim, preferredSimLabel, onClick = { showSimPicker = true }))
+        }
+        if (contactId != null && onRingtone != null) {
+            add(SheetActionItem(DialerSymbol.Bell, ringtoneLabel, onClick = onRingtone))
         }
         if (onWhatsAppCall != null) {
             add(SheetActionItem(DialerSymbol.Phone, whatsappCallLabel, onClick = onWhatsAppCall))

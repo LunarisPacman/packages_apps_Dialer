@@ -93,6 +93,7 @@ fun DialerHome(
     onCopy: (String) -> Unit, onShare: (String) -> Unit, onEditContact: (Person) -> Unit,
     onPhoto: (String) -> Unit, onRemovePhoto: (String) -> Unit,
     onBackground: (String) -> Unit = {}, onRemoveBackground: (String) -> Unit = {},
+    onRingtone: (Person) -> Unit = {},
     onAutoRecording: (String, Boolean, (Boolean) -> Unit) -> Unit,
     onSipCall: ((String) -> Unit)? = null,
     simOptions: List<SimOption> = emptyList(),
@@ -781,7 +782,9 @@ fun DialerHome(
             onPhoto = { onPhoto(updated.number) }, onRemovePhoto = { onRemovePhoto(updated.number) },
             onBackground = { onBackground(updated.number) }, onRemoveBackground = { onRemoveBackground(updated.number) },
             onRecordings = { showRecordings(updated.name, updated.number) },
-            simOptions = simOptions)
+            simOptions = simOptions,
+            contactId = updated.id,
+            onRingtone = { person = null; onRingtone(updated) })
     }
     history?.let { selected -> NumberCallHistory(selected, data.calls, onDismiss = { history = null },
         onRecordings = { showRecordings(selected.name.ifBlank { selected.number }, selected.number) }) }
@@ -808,7 +811,9 @@ fun DialerHome(
             onRemind = { recent = null; remind = selected },
             onRecordings = { showRecordings(selected.name.ifBlank { selected.number }, selected.number) },
             onDelete = { delete = selectedGroup; recent = null },
-            simOptions = simOptions)
+            simOptions = simOptions,
+            contactId = contact?.id,
+            onRingtone = contact?.let { c -> ({ recent = null; onRingtone(c) }) })
         else if (selected.voipPackage != null) NumberActionsDialog(selected.displayName(), resolvedNumber.ifBlank { selected.name }, contact?.starred == true, contact != null,
             onDismiss = { recent = null }, onCall = { recent = null; callVoipContact(selected, false) },
             onVideo = { recent = null; callVoipContact(selected, true) }, onMessage = { recent = null; messageVoipContact(selected) },
