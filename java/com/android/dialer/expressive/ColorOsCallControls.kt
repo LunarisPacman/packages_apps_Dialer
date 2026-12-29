@@ -146,9 +146,9 @@ internal fun ColorOsCallButton(
             Modifier.dialerGlass(
                 backdrop = glassBackdrop,
                 shape = CircleShape,
-                blurRadius = 28.dp,
-                tint = Color.White.copy(alpha = if (pressed) 0.24f else 0.13f),
-                highlight = Color.White.copy(alpha = 0.36f)
+                blurRadius = 36.dp,
+                tint = Color.White.copy(alpha = if (pressed) 0.20f else 0.10f),
+                highlight = Color.White.copy(alpha = 0.34f)
             )
         } else {
             Modifier
@@ -162,10 +162,10 @@ internal fun ColorOsCallButton(
                     scaleY = scale
                 }
                 .shadow(
-                    elevation = if (selected) 10.dp else 4.dp,
+                    elevation = if (selected) 4.dp else 2.dp,
                     shape = CircleShape,
-                    ambientColor = if (selected) Color.White.copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.40f),
-                    spotColor = if (selected) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.28f)
+                    ambientColor = Color.Black.copy(alpha = 0.26f),
+                    spotColor = Color.Black.copy(alpha = 0.22f)
                 )
                 .then(glassModifier)
                 .clip(CircleShape)
@@ -173,34 +173,29 @@ internal fun ColorOsCallButton(
                     if (selected) {
                         Brush.verticalGradient(
                             0.0f to Color.White,
-                            0.65f to Color.White.copy(alpha = 0.96f),
-                            1.0f to Color(0xFFEBEFF5).copy(alpha = 0.94f)
+                            1.0f to Color(0xFFF0F2F5)
                         )
                     } else if (glassBackdrop != null) {
-                        // Top-to-bottom 3D specular glass sheen over the live frosted backdrop
                         Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = if (pressed) 0.26f else 0.20f),
-                            0.45f to Color.White.copy(alpha = if (pressed) 0.10f else 0.05f),
-                            1.0f to Color.Black.copy(alpha = 0.08f)
+                            0.0f to Color.White.copy(alpha = if (pressed) 0.16f else 0.10f),
+                            0.55f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.06f)
                         )
                     } else {
-                        // Fallback translucent frosted glass when backdrop is not supplied
                         Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = if (pressed) 0.34f else 0.26f),
-                            0.50f to Color.White.copy(alpha = if (pressed) 0.20f else 0.14f),
-                            1.0f to Color.White.copy(alpha = if (pressed) 0.16f else 0.10f)
+                            0.0f to Color.White.copy(alpha = if (pressed) 0.30f else 0.22f),
+                            1.0f to Color.White.copy(alpha = if (pressed) 0.18f else 0.12f)
                         )
                     }
                 )
                 .border(
                     BorderStroke(
-                        1.2.dp,
-                        if (selected) Brush.linearGradient(
+                        1.dp,
+                        if (selected) Brush.verticalGradient(
                             listOf(Color.White, Color.White.copy(alpha = 0.85f))
-                        ) else Brush.linearGradient(
-                            0.0f to animatedBorderColor.copy(alpha = 0.72f),
-                            0.52f to animatedBorderColor.copy(alpha = 0.20f),
-                            1.0f to Color.Black.copy(alpha = 0.22f)
+                        ) else Brush.verticalGradient(
+                            0.0f to animatedBorderColor.copy(alpha = 0.50f),
+                            1.0f to animatedBorderColor.copy(alpha = 0.14f)
                         )
                     ),
                     CircleShape
@@ -309,27 +304,24 @@ internal fun ColorOsEndCallButton(
                     scaleY = scale
                 }
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = 4.dp,
                     shape = shape,
-                    ambientColor = Color(0x99FF3B30),
-                    spotColor = Color(0xBBDC2626)
+                    ambientColor = Color.Black.copy(alpha = 0.32f),
+                    spotColor = Color.Black.copy(alpha = 0.28f)
                 )
                 .then(glassModifier)
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0xFFFF5950).copy(alpha = if (pressed) 0.98f else 0.94f),
-                        0.52f to Color(0xFFE52D27).copy(alpha = if (pressed) 1f else 0.96f),
-                        1.0f to Color(0xFFC41C1C).copy(alpha = if (pressed) 1f else 0.98f)
+                        0.0f to Color(0xFFE53935).copy(alpha = if (pressed) 0.96f else 0.92f),
+                        1.0f to Color(0xFFC62828).copy(alpha = if (pressed) 1f else 0.96f)
                     )
                 )
                 .border(
                     BorderStroke(
-                        1.25.dp,
-                        Brush.linearGradient(
-                            0.0f to Color.White.copy(alpha = 0.58f),
-                            0.50f to Color.White.copy(alpha = 0.20f),
-                            1.0f to Color.Black.copy(alpha = 0.22f)
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
                         )
                     ),
                     shape
@@ -345,17 +337,6 @@ internal fun ColorOsEndCallButton(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Subtle top-edge inner glass sheen
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.18f),
-                            0.42f to Color.Transparent
-                        )
-                    )
-            )
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Symbol(DialerSymbol.EndCall, modifier = Modifier.size(30.dp))
             }

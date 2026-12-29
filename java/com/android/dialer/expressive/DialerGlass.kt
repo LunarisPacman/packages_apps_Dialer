@@ -33,6 +33,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -213,7 +214,13 @@ fun Modifier.dialerGlass(
                 if (tint.isSpecified) drawRect(color = tint)
             }
             if (highlight.isSpecified) {
-                drawPath(path, color = highlight, style = Stroke(width = 1.dp.toPx()))
+                drawPath(
+                    path = path,
+                    brush = Brush.verticalGradient(
+                        listOf(highlight, highlight.copy(alpha = highlight.alpha * 0.22f))
+                    ),
+                    style = Stroke(width = 0.85.dp.toPx())
+                )
             }
         }
 }

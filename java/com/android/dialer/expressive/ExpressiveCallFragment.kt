@@ -263,8 +263,8 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                     Modifier.fillMaxSize().dialerGlassSource(glassBackdrop),
                     fallbackPhotoResId
                 )
-                else if (hyperOs) HyperOsCallerBackground(photo, Modifier.fillMaxSize(), fallbackPhotoResId)
-                else if (fullScreenCaller) CallerPortrait(photo, Modifier.fillMaxSize(), fallbackPhotoResId,
+                else if (hyperOs) HyperOsCallerBackground(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop), fallbackPhotoResId)
+                else if (fullScreenCaller) CallerPortrait(photo, Modifier.fillMaxSize().dialerGlassSource(glassBackdrop), fallbackPhotoResId,
                     if (callerSpamWarning && primaryInfoState.isSpam()) CarrierCallIdentity.SPAM_CONFIRMED
                     else if (callerSpamWarning)
                         primaryInfoState.carrierSpamStatus()
@@ -523,7 +523,12 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                                                     Spacer(Modifier.weight(1f).fillMaxHeight())
                                                                 } else {
                                                                     key(id) {
-                                                                        CallControl(id, Modifier.weight(1f).fillMaxHeight(), roundedControls)
+                                                                        CallControl(
+                                                                            id,
+                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                            roundedControls,
+                                                                            glassBackdrop = if (fullScreenCaller) glassBackdrop else null
+                                                                        )
                                                                     }
                                                                 }
                                                             }
@@ -830,7 +835,13 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         }
     }
     @Composable
-    private fun CallControl(id: Int, modifier: Modifier, roundedControls: Boolean = false, oneUi9: Boolean = false) {
+    private fun CallControl(
+        id: Int,
+        modifier: Modifier,
+        roundedControls: Boolean = false,
+        oneUi9: Boolean = false,
+        glassBackdrop: DialerGlassBackdrop? = null
+    ) {
         val symbol = when (id) {
             ROUNDED_MESSAGE -> DialerSymbol.Message
             ONEUI_BUTTON_BLUETOOTH -> DialerSymbol.Bluetooth
@@ -891,10 +902,22 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
         val dark = isSystemInDarkTheme()
         val colors = MaterialTheme.colorScheme
         val recordingActive = id == BUTTON_RECORD_CALL && selected
+        val useTileGlass = glassBackdrop != null && !selected && !recordingActive
+        val tileGlassModifier = if (useTileGlass && glassBackdrop != null) {
+            Modifier.dialerGlass(
+                backdrop = glassBackdrop,
+                shape = RoundedCornerShape(52.dp),
+                blurRadius = 32.dp,
+                tint = colors.surfaceContainerHigh.copy(alpha = 0.42f),
+                highlight = Color.White.copy(alpha = 0.24f)
+            )
+        } else {
+            Modifier
+        }
         ExpressiveTile(
             onClick = { clickControl(id) },
             onLongClick = audioLongClick,
-            modifier = modifier.semantics { this.selected = selected },
+            modifier = modifier.then(tileGlassModifier).semantics { this.selected = selected },
             selected = selected,
             enabled = enabled,
             restingRadius = 52.dp,
@@ -905,6 +928,7 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                 recordingActive -> colors.errorContainer
                 monochromeActive -> if (dark) Color.White else Color.Black
                 selected -> colors.primary
+                useTileGlass -> Color.Transparent
                 else -> colors.surfaceContainerHigh
             },
             contentColor = when {

@@ -282,13 +282,13 @@ internal fun OneUiCallerBackground(photo: ImageBitmap?, modifier: Modifier = Mod
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    val radius = with(LocalDensity.current) { 54.dp.toPx() }
+    val radius = with(LocalDensity.current) { 20.dp.toPx() }
     val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
     Box(modifier.clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         if (painter != null) Image(painter, contentDescription = null,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = 1.12f
-                scaleY = 1.12f
+                scaleX = 1.08f
+                scaleY = 1.08f
                 renderEffect = blur
             }, contentScale = ContentScale.Crop)
         Box(
@@ -352,39 +352,24 @@ internal fun ColorOsCallerBackground(photo: ImageBitmap?, modifier: Modifier = M
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    val radius = with(LocalDensity.current) { 72.dp.toPx() }
+    val radius = with(LocalDensity.current) { 18.dp.toPx() }
     val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
     Box(modifier.clipToBounds().background(Color(0xFF0E1014))) {
         if (painter != null) Image(painter, contentDescription = null,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = 1.18f
-                scaleY = 1.18f
+                scaleX = 1.08f
+                scaleY = 1.08f
                 renderEffect = blur
             }, contentScale = ContentScale.Crop)
-        Canvas(Modifier.fillMaxSize()) {
-            val glowCenter = Offset(size.width * 0.5f, size.height * 0.23f)
-            val glowRadius = size.minDimension * 0.68f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to Color.White.copy(alpha = 0.16f),
-                    0.45f to Color.White.copy(alpha = 0.05f),
-                    1.0f to Color.Transparent,
-                    center = glowCenter,
-                    radius = glowRadius
-                ),
-                radius = glowRadius,
-                center = glowCenter
-            )
-        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.34f),
-                        0.28f to Color.Black.copy(alpha = 0.10f),
-                        0.62f to Color.Black.copy(alpha = 0.24f),
-                        1.0f to Color.Black.copy(alpha = 0.46f)
+                        0.0f to Color.Black.copy(alpha = 0.36f),
+                        0.32f to Color.Black.copy(alpha = 0.14f),
+                        0.68f to Color.Black.copy(alpha = 0.24f),
+                        1.0f to Color.Black.copy(alpha = 0.42f)
                     )
                 )
         )
@@ -404,50 +389,33 @@ internal fun ColorOsCallerAvatar(
         else -> null
     }
     RingingAvatarHalo(ringing = ringing, modifier = modifier, haloColor = Color.White) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.matchParentSize()) {
-                val auraRadius = size.minDimension * 0.78f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0.0f to Color.White.copy(alpha = 0.22f),
-                        0.62f to Color.White.copy(alpha = 0.08f),
-                        1.0f to Color.Transparent,
-                        center = center,
-                        radius = auraRadius
-                    ),
-                    radius = auraRadius,
-                    center = center
-                )
-            }
-            Surface(
-                Modifier
-                    .fillMaxSize()
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = 0.42f),
-                        spotColor = Color.White.copy(alpha = 0.18f)
-                    ),
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.18f),
-                contentColor = Color.White,
-                border = BorderStroke(
-                    1.6.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.72f),
-                            Color.White.copy(alpha = 0.24f),
-                            Color.White.copy(alpha = 0.12f)
-                        )
+        Surface(
+            Modifier
+                .fillMaxSize()
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.32f),
+                    spotColor = Color.Black.copy(alpha = 0.24f)
+                ),
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.16f),
+            contentColor = Color.White,
+            border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.48f),
+                        Color.White.copy(alpha = 0.14f)
                     )
                 )
-            ) {
-                if (painter != null) {
-                    Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Box(contentAlignment = Alignment.Center) {
-                        Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.58f))
-                    }
+            )
+        ) {
+            if (painter != null) {
+                Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.58f))
                 }
             }
         }
