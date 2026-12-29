@@ -88,6 +88,10 @@
     <string name="expressive_clear_number">Clear number</string>
     <string name="expressive_sim_number">SIM %1$d</string>
     <string name="expressive_sim_unavailable">SIM unavailable</string>
+    <string name="expressive_preferred_sim">Preferred SIM</string>
+    <string name="expressive_preferred_sim_value">Preferred SIM · %1$s</string>
+    <string name="expressive_sim_default">Auto</string>
+    <string name="expressive_sim_ask_every_time">Use default / ask</string>
     <string name="expressive_no_calling_accounts">No calling accounts available</string>
     <string name="expressive_phone">Phone</string>
     <string name="expressive_recents">Recents</string>

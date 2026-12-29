@@ -20,6 +20,7 @@ package com.android.dialer.expressive
 
 import android.provider.CallLog.Calls
 import android.content.Intent
+import android.telecom.PhoneAccountHandle
 import com.android.dialer.callbackreminder.CallbackReminderSheet
 import com.android.dialer.callbackreminder.CallbackReminders
 import com.android.dialer.voip.rememberVoipContactOpener
@@ -90,7 +91,9 @@ fun DialerHome(
     onPhoto: (String) -> Unit, onRemovePhoto: (String) -> Unit,
     onBackground: (String) -> Unit = {}, onRemoveBackground: (String) -> Unit = {},
     onAutoRecording: (String, Boolean, (Boolean) -> Unit) -> Unit,
-    onSipCall: ((String) -> Unit)? = null
+    onSipCall: ((String) -> Unit)? = null,
+    simOptions: List<SimOption> = emptyList(),
+    onCallWithSim: ((String, PhoneAccountHandle?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val openVoipContact = rememberVoipContactOpener()
@@ -479,10 +482,22 @@ fun DialerHome(
             }
         }
     }
+    var selectedDialpadSim by remember { mutableStateOf<PhoneAccountHandle?>(null) }
+    LaunchedEffect(simOptions) {
+        if (selectedDialpadSim != null && simOptions.none { it.handle == selectedDialpadSim }) {
+            selectedDialpadSim = null
+        }
+    }
     if (keypad) DialpadSheet(data.people, speedDial, digits, bottomDialpadBackspace,
-        onDismiss = { onKeypad(false) }, onDigits = onDigits, onCall = onCall,
+        onDismiss = { onKeypad(false) }, onDigits = onDigits,
+        onCall = { number, handle ->
+            if (onCallWithSim != null) onCallWithSim(number, handle) else onCall(number)
+        },
         onVoicemail = onVoicemail, onAddContact = onAddContact, onSpeedDial = onSpeedDial,
-        onSipCall = onSipCall)
+        onSipCall = onSipCall,
+        simOptions = simOptions,
+        selectedSim = selectedDialpadSim,
+        onSelectSim = { selectedDialpadSim = it })
     person?.let { selected ->
         val updated = data.people.firstOrNull { it.id == selected.id && it.number == selected.number } ?: selected
         NumberActionsDialog(updated.name, updated.number, updated.starred, true,
@@ -495,7 +510,8 @@ fun DialerHome(
             onShare = { person = null; onShare(updated.number) }, onEdit = { person = null; onEditContact(updated) },
             onPhoto = { onPhoto(updated.number) }, onRemovePhoto = { onRemovePhoto(updated.number) },
             onBackground = { onBackground(updated.number) }, onRemoveBackground = { onRemoveBackground(updated.number) },
-            onRecordings = { showRecordings(updated.name, updated.number) })
+            onRecordings = { showRecordings(updated.name, updated.number) },
+            simOptions = simOptions)
     }
     history?.let { selected -> NumberCallHistory(selected, data.calls, onDismiss = { history = null },
         onRecordings = { showRecordings(selected.name.ifBlank { selected.number }, selected.number) }) }
@@ -521,7 +537,8 @@ fun DialerHome(
             onBackground = { onBackground(selected.number) }, onRemoveBackground = { onRemoveBackground(selected.number) },
             onRemind = { recent = null; remind = selected },
             onRecordings = { showRecordings(selected.name.ifBlank { selected.number }, selected.number) },
-            onDelete = { delete = selectedGroup; recent = null })
+            onDelete = { delete = selectedGroup; recent = null },
+            simOptions = simOptions)
         else if (selected.voipPackage != null) NumberActionsDialog(selected.displayName(), resolvedNumber.ifBlank { selected.name }, contact?.starred == true, contact != null,
             onDismiss = { recent = null }, onCall = { recent = null; callVoipContact(selected, false) },
             onVideo = { recent = null; callVoipContact(selected, true) }, onMessage = { recent = null; messageVoipContact(selected) },

@@ -21,10 +21,16 @@
 
 package com.android.dialer.expressive
 
+import android.telecom.PhoneAccountHandle
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -32,9 +38,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +72,8 @@ internal fun NumberActionsDialog(
     onBackground: () -> Unit = {}, onRemoveBackground: () -> Unit = {},
     onRecordings: () -> Unit,
     onRemind: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    simOptions: List<SimOption> = emptyList()
 ) {
     val context = LocalContext.current
     val repository = remember(context) { DialerRepository(context) }
@@ -71,7 +81,12 @@ internal fun NumberActionsDialog(
     var blockState by remember(number) { mutableStateOf<NumberBlockState?>(null) }
     var confirmBlock by remember(number) { mutableStateOf(false) }
     var changingBlock by remember(number) { mutableStateOf(false) }
+    var preferredSim by remember(number) { mutableStateOf<PhoneAccountHandle?>(null) }
+    var showSimPicker by remember(number) { mutableStateOf(false) }
     LaunchedEffect(number) {
+        preferredSim = if (simOptions.size > 1 && number.isNotBlank()) {
+            PreferredSimStore.getPreferredSim(context, number)
+        } else null
         blockState = try { repository.blockState(number) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { NumberBlockState(false, false) }
@@ -95,8 +110,14 @@ internal fun NumberActionsDialog(
     val removeBackgroundLabel = stringResource(R.string.expressive_remove_contact_background)
     val whatsappCallLabel = stringResource(R.string.expressive_whatsapp_call)
     val whatsappVideoLabel = stringResource(R.string.expressive_whatsapp_video_call)
+    val preferredSimLabel = simOptions.firstOrNull { it.handle == preferredSim }?.let {
+        stringResource(R.string.expressive_preferred_sim_value, it.label)
+    } ?: stringResource(R.string.expressive_preferred_sim)
     val secondaryActions = buildList {
         if (onRemind != null) add(SheetActionItem(DialerSymbol.Bell, remindLabel, onClick = onRemind))
+        if (simOptions.size > 1 && number.isNotBlank()) {
+            add(SheetActionItem(DialerSymbol.Sim, preferredSimLabel, onClick = { showSimPicker = true }))
+        }
         if (onWhatsAppCall != null) {
             add(SheetActionItem(DialerSymbol.Phone, whatsappCallLabel, onClick = onWhatsAppCall))
         }
@@ -262,6 +283,72 @@ internal fun NumberActionsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+    if (showSimPicker && simOptions.size > 1) {
+        val haptic = LocalHapticFeedback.current
+        val options = listOf<SimOption?>(null) + simOptions
+        DialerModalBottomSheet(onDismissRequest = { showSimPicker = false }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text(
+                    stringResource(R.string.expressive_preferred_sim),
+                    Modifier.padding(bottom = 16.dp),
+                    style = MaterialTheme.typography.headlineSmallEmphasized
+                )
+                Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    options.forEachIndexed { index, option ->
+                        val isSelected = option?.handle == preferredSim
+                        val container by animateColorAsState(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "sim bg"
+                        )
+                        val content by animateColorAsState(
+                            if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
+                            MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "sim fg"
+                        )
+                        val interaction = remember { MutableInteractionSource() }
+                        Surface(
+                            shape = dialerGroupedShape(index == 0, index == options.lastIndex),
+                            color = container,
+                            contentColor = content
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .selectable(
+                                        selected = isSelected,
+                                        interactionSource = interaction,
+                                        indication = LocalIndication.current,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            preferredSim = option?.handle
+                                            PreferredSimStore.setPreferredSim(context, number, option?.handle)
+                                            showSimPicker = false
+                                        }
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Symbol(DialerSymbol.Sim)
+                                Text(
+                                    option?.label ?: stringResource(R.string.expressive_sim_ask_every_time),
+                                    Modifier.weight(1f).padding(horizontal = 16.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = if (isSelected) MaterialTheme.typography.titleMediumEmphasized
+                                    else MaterialTheme.typography.titleMedium
+                                )
+                                if (isSelected) Symbol(DialerSymbol.Check, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }

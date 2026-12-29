@@ -22,6 +22,7 @@ package com.android.dialer.expressive
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.telecom.PhoneAccountHandle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
@@ -73,9 +74,12 @@ private fun readClipboardPhoneNumber(context: Context): String? {
 @Composable
 internal fun DialpadSheet(
     people: List<Person>, speedDial: Map<Int, SpeedDialEntry>, digits: String, bottomBackspace: Boolean,
-    onDismiss: () -> Unit, onDigits: (String) -> String, onCall: (String) -> Unit,
+    onDismiss: () -> Unit, onDigits: (String) -> String, onCall: (String, PhoneAccountHandle?) -> Unit,
     onVoicemail: () -> Unit, onAddContact: (String) -> Unit, onSpeedDial: (Int) -> Unit,
-    onSipCall: ((String) -> Unit)?
+    onSipCall: ((String) -> Unit)?,
+    simOptions: List<SimOption> = emptyList(),
+    selectedSim: PhoneAccountHandle? = null,
+    onSelectSim: (PhoneAccountHandle?) -> Unit = {}
 ) {
     DialerModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -115,6 +119,26 @@ internal fun DialpadSheet(
             if (digits.isBlank() || SipAccounts.isAddress(digits)) emptyList()
             else searchPeople(people, digits).take(3)
         }
+        val callWithSelectedSim: (String) -> Unit = { number -> onCall(number, selectedSim) }
+        val simSwitcher: @Composable () -> Unit = {
+            if (simOptions.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    ExpressiveChoiceGroup(
+                        values = listOf<PhoneAccountHandle?>(null) + simOptions.map { it.handle },
+                        selected = selectedSim,
+                        label = { handle ->
+                            simOptions.firstOrNull { it.handle == handle }?.shortLabel
+                                ?: stringResource(R.string.expressive_sim_default)
+                        },
+                        onSelected = onSelectSim,
+                        scrollable = true
+                    )
+                }
+            }
+        }
         val keypad: @Composable () -> Unit = {
             DialerKeypad(onDigit = { updateInput(replaceDialpadSelection(input, it)) }, onLongDigit = { digit ->
                 when (digit) {
@@ -123,7 +147,7 @@ internal fun DialpadSheet(
                     else -> {
                         val key = digit.toInt()
                         val entry = speedDial[key]
-                        if (entry == null) onSpeedDial(key) else onCall(entry.number)
+                        if (entry == null) onSpeedDial(key) else callWithSelectedSim(entry.number)
                     }
                 }
             })
@@ -139,28 +163,30 @@ internal fun DialpadSheet(
                         contentAlignment = Alignment.BottomCenter
                     ) {
                         if (!SipAccounts.isAddress(digits)) {
-                            DialpadSuggestions(numberMatches, digits, onCall, onAddContact, grouped = true)
+                            DialpadSuggestions(numberMatches, digits, callWithSelectedSim, onAddContact, grouped = true)
                         }
                     }
                     clipboardChip()
+                    simSwitcher()
                     DialpadNumberField(input, ::updateInput, inlineBackspace = false, onSipCall = onSipCall)
                     keypad()
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 16.dp).height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DialpadCallButton(digits, onCall, Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp))
+                    DialpadCallButton(digits, callWithSelectedSim, Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp))
                     DialpadBackspace(input, ::updateInput, Modifier.width(64.dp).fillMaxHeight().heightIn(min = 64.dp))
                 }
             }
         } else {
             Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
                 clipboardChip()
+                simSwitcher()
                 DialpadNumberField(input, ::updateInput, inlineBackspace = true, onSipCall = onSipCall)
                 if (!SipAccounts.isAddress(digits)) {
-                    DialpadSuggestions(numberMatches, digits, onCall, onAddContact)
+                    DialpadSuggestions(numberMatches, digits, callWithSelectedSim, onAddContact)
                 }
                 keypad()
-                DialpadCallButton(digits, onCall, Modifier.fillMaxWidth().padding(vertical = 16.dp))
+                DialpadCallButton(digits, callWithSelectedSim, Modifier.fillMaxWidth().padding(vertical = 16.dp))
             }
         }
     }

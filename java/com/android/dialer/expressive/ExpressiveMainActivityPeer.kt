@@ -28,6 +28,7 @@ import com.android.dialer.voip.VoipCallHistory
 import com.android.dialer.voip.VoipContacts
 import kotlinx.coroutines.flow.collect
 import android.provider.ContactsContract
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.PhoneNumberUtils
 import android.view.WindowManager
@@ -71,6 +72,7 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
     private var bottomDialpadBackspace by mutableStateOf(true)
     private var hiddenNavItems by mutableStateOf<Set<String>>(emptySet())
     private var speedDial by mutableStateOf<Map<Int, SpeedDialEntry>>(emptyMap())
+    private var simOptions by mutableStateOf<List<SimOption>>(emptyList())
     private var job: Job? = null
     private var observing = false
     private var photoNumber: String? = null
@@ -153,6 +155,8 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
                         onTab = { tab = it; query = "" }, onQuery = { query = it },
                         onDigits = { updateDigits(it) }, onKeypad = { keypad = it },
                         onSipCall = if (sipAvailable) ({ target -> sipTarget = target }) else null,
+                        simOptions = simOptions,
+                        onCallWithSim = { number, handle -> call(number, accountHandle = handle) },
                         onCall = { call(it) }, onVideo = { call(it, true) }, onVoicemail = { voicemail() },
                         onPermissions = { permissions.launch(arrayOf(Manifest.permission.READ_CONTACTS,
                             Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE,
@@ -226,13 +230,19 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
             SpecialCharSequenceMgr.handleChars(activity, digits, null)) digits = ""
         return digits
     }
-    private fun call(number: String, video: Boolean = false) {
+    private fun call(number: String, video: Boolean = false, accountHandle: PhoneAccountHandle? = null) {
         if (number.isBlank()) return
         if (SipAccounts.isAddress(number.trim())) {
             sipTarget = number.trim()
             return
         }
-        PreCall.start(activity, CallIntentBuilder(number, CallInitiationType.Type.DIALPAD).setIsVideoCall(video))
+        val preferred = accountHandle ?: PreferredSimStore.getPreferredSim(activity, number)
+        PreCall.start(
+            activity,
+            CallIntentBuilder(number, CallInitiationType.Type.DIALPAD)
+                .setIsVideoCall(video)
+                .setPhoneAccountHandle(preferred)
+        )
     }
     private fun voicemail() {
         PreCall.start(activity, CallIntentBuilder.forVoicemail(CallInitiationType.Type.VOICEMAIL_LOG))
@@ -289,6 +299,7 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
     }
     override fun onActivityResume() {
         sipAvailable = runCatching { SipAccounts.load(activity).accounts.any { it.enabled } }.getOrDefault(false)
+        simOptions = PreferredSimStore.loadSimOptions(activity)
         speedDial = speedDialStore.load()
         compactFloatingBar = PreferenceManager.getDefaultSharedPreferences(activity)
             .getBoolean("compact_floating_bar", false)
