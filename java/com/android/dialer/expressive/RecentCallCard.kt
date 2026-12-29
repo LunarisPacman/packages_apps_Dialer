@@ -54,16 +54,22 @@ internal fun RecentCallCard(
     onRequestDelete: () -> Unit, onDelete: ((Boolean) -> Unit) -> Unit,
     onWhatsAppCall: (RecentCall, Boolean) -> Unit = { _, _ -> },
     onWhatsAppMessage: (RecentCall) -> Unit = {},
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
     modifier: Modifier = Modifier,
     first: Boolean = true,
     last: Boolean = true
 ) {
     val call = group.latest
     val name = call.displayName()
-    val shape = rememberAnimatedGroupedShape(first, last, expanded)
+    val shape = rememberAnimatedGroupedShape(first, last, expanded && !selectionMode)
     val cardColor by animateColorAsState(
-        if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        when {
+            selectionMode && selected -> MaterialTheme.colorScheme.primaryContainer
+            expanded && !selectionMode -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
         MaterialTheme.motionScheme.fastEffectsSpec(), label = "recent call background"
     )
     val swipe = rememberSpringSwipeState()
@@ -107,7 +113,7 @@ internal fun RecentCallCard(
             }
         }
         Surface(Modifier.fillMaxWidth()
-            .springSwipe(swipe, Orientation.Horizontal, threshold, enabled = !deleting,
+            .springSwipe(swipe, Orientation.Horizontal, threshold, enabled = !deleting && !selectionMode,
                 positiveEnabled = canSwipeCall) { action, velocity ->
                 when (action) {
                     -1 -> {
@@ -126,8 +132,13 @@ internal fun RecentCallCard(
                 Row(Modifier.fillMaxWidth().semantics {
                     stateDescription = expandedLabel
                     customActions = listOf(CustomAccessibilityAction(deleteLabel) { onRequestDelete(); true })
-                }.combinedClickable(enabled = !deleting, onClickLabel = expandedLabel,
-                    onClick = onExpand, onLongClickLabel = actionsLabel, onLongClick = onActions)
+                }.combinedClickable(
+                    enabled = !deleting,
+                    onClickLabel = expandedLabel,
+                    onClick = if (selectionMode) onToggleSelect else onExpand,
+                    onLongClickLabel = actionsLabel,
+                    onLongClick = if (selectionMode) onToggleSelect else onActions
+                )
                     .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     val resolvedNumber = if (call.number.isNotBlank()) call.number
@@ -199,22 +210,47 @@ internal fun RecentCallCard(
                             if (call.voipAppName != null) Text(call.voipAppName,
                                 style = MaterialTheme.typography.labelSmall, color = colors.primary)
                             else CallSimLabel(call.simNumber)
+                            if (call.hasRecording) {
+                                ExpressiveStatusBadge(
+                                    stringResource(R.string.expressive_recorded),
+                                    CallerBadgeTone.Neutral,
+                                    icon = DialerSymbol.Record
+                                )
+                            }
                             if (group.calls.size > 1) Text(stringResource(R.string.expressive_call_count, group.calls.size),
                                 Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Symbol(DialerSymbol.Expand, modifier = Modifier.size(20.dp).graphicsLayer {
-                        rotationZ = expandRotation
-                    })
-                    if (call.callable) IconButton(onClick = onCall, enabled = !deleting) {
-                        Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, name))
-                    }
-                    else if (call.voipPackage != null) IconButton(onClick = { onWhatsAppCall(call, false) }, enabled = !deleting) {
-                        Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_whatsapp_call))
+                    if (selectionMode) {
+                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                            Surface(
+                                modifier = Modifier.size(26.dp),
+                                shape = CircleShape,
+                                color = if (selected) colors.primary else Color.Transparent,
+                                contentColor = colors.onPrimary,
+                                border = if (selected) null else BorderStroke(2.dp, colors.outline)
+                            ) {
+                                if (selected) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Symbol(DialerSymbol.Check, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Symbol(DialerSymbol.Expand, modifier = Modifier.size(20.dp).graphicsLayer {
+                            rotationZ = expandRotation
+                        })
+                        if (call.callable) IconButton(onClick = onCall, enabled = !deleting) {
+                            Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, name))
+                        }
+                        else if (call.voipPackage != null) IconButton(onClick = { onWhatsAppCall(call, false) }, enabled = !deleting) {
+                            Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_whatsapp_call))
+                        }
                     }
                 }
-                AnimatedVisibility(expanded,
+                AnimatedVisibility(expanded && !selectionMode,
                     enter = expandVertically(spring(.82f, 420f), expandFrom = Alignment.Top) + fadeIn(),
                     exit = shrinkVertically(spring(.85f, 450f), shrinkTowards = Alignment.Top) + fadeOut()) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {

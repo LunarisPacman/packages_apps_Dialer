@@ -28,7 +28,9 @@ import android.util.Log;
 import android.util.SparseArray;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Persistent data store for call recordings.  Usage:
@@ -166,6 +168,25 @@ public class CallRecordingDataStore {
       }
     }
     return recordings;
+  }
+
+  public Set<String> getRecordedNumberKeys(String countryIso) {
+    Set<String> keys = new HashSet<>();
+    try (Cursor cursor = mDatabase.query(true,
+        CallRecordingsContract.CallRecording.TABLE_NAME,
+        new String[] { CallRecordingsContract.CallRecording.COLUMN_NAME_PHONE_NUMBER },
+        CallRecordingsContract.CallRecording.COLUMN_NAME_MEDIA_ID + " > 0",
+        null, null, null, null, null)) {
+      while (cursor.moveToNext()) {
+        String key = CallRecordingNumbers.key(cursor.getString(0), countryIso);
+        if (!key.isEmpty()) {
+          keys.add(key);
+        }
+      }
+    } catch (SQLiteException e) {
+      Log.w(TAG, "Failed to load recorded number keys", e);
+    }
+    return keys;
   }
 
   /** Remove the index entry after its MediaStore recording has been deleted. */

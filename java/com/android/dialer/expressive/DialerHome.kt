@@ -72,6 +72,8 @@ import com.android.dialer.R
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+private enum class RecentsFilter { ALL, MISSED, VOIP, RECORDED, SIM1, SIM2 }
+
 @Composable
 fun DialerHome(
     data: DialerData, loading: Boolean, error: Boolean, tab: Int, query: String, digits: String,
@@ -122,15 +124,51 @@ fun DialerHome(
         recordingNumber = number
     }
     var expandedGroup by rememberSaveable { mutableStateOf<Long?>(null) }
-    var missedOnly by rememberSaveable { mutableStateOf(false) }
-    val groups = remember(data.recentGroups, query, missedOnly) {
-        data.recentGroups.filter { group ->
-            group.calls.any { (!missedOnly || it.type == Calls.MISSED_TYPE) &&
-                matches(it.name + " " + it.voipAppName.orEmpty(), it.number, query) }
+    var recentsFilterName by rememberSaveable { mutableStateOf(RecentsFilter.ALL.name) }
+    val recentsFilter = remember(recentsFilterName) {
+        runCatching { RecentsFilter.valueOf(recentsFilterName) }.getOrDefault(RecentsFilter.ALL)
+    }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedGroupIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var confirmBatchDelete by remember { mutableStateOf(false) }
+    val availableRecentsFilters = remember(data.calls) {
+        buildList {
+            add(RecentsFilter.ALL)
+            add(RecentsFilter.MISSED)
+            if (data.calls.any { it.voipPackage != null }) add(RecentsFilter.VOIP)
+            if (data.calls.any { it.hasRecording }) add(RecentsFilter.RECORDED)
+            val simNums = data.calls.mapNotNull { it.simNumber }.toSet()
+            if (simNums.size > 1) {
+                if (1 in simNums) add(RecentsFilter.SIM1)
+                if (2 in simNums) add(RecentsFilter.SIM2)
+            }
         }
     }
-    val recentContactMatches = remember(data.people, data.contactsAllowed, query, missedOnly) {
-        if (query.isBlank() || missedOnly || !data.contactsAllowed) emptyList() else searchPeople(data.people, query)
+    val activeFilter = if (recentsFilter in availableRecentsFilters) recentsFilter else RecentsFilter.ALL
+    LaunchedEffect(tab) {
+        if (tab != 0) {
+            selectionMode = false
+            selectedGroupIds = emptySet()
+        }
+    }
+    val groups = remember(data.recentGroups, query, activeFilter) {
+        data.recentGroups.filter { group ->
+            group.calls.any { call ->
+                val matchesFilter = when (activeFilter) {
+                    RecentsFilter.ALL -> true
+                    RecentsFilter.MISSED -> call.type == Calls.MISSED_TYPE
+                    RecentsFilter.VOIP -> call.voipPackage != null
+                    RecentsFilter.RECORDED -> call.hasRecording
+                    RecentsFilter.SIM1 -> call.simNumber == 1
+                    RecentsFilter.SIM2 -> call.simNumber == 2
+                }
+                matchesFilter && matches(call.name + " " + call.voipAppName.orEmpty(), call.number, query)
+            }
+        }
+    }
+    val recentContactMatches = remember(data.people, data.contactsAllowed, query, activeFilter) {
+        if (query.isBlank() || activeFilter != RecentsFilter.ALL || !data.contactsAllowed) emptyList()
+        else searchPeople(data.people, query)
     }
     val glassBackdrop = rememberDialerGlassBackdrop()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -363,16 +401,93 @@ fun DialerHome(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                         if (page == 0) {
-                            item {
-                                ExpressiveChoiceGroup(
-                                    values = listOf(false, true),
-                                    selected = missedOnly,
-                                    label = { missed ->
-                                        stringResource(if (missed) R.string.expressive_missed else R.string.expressive_all)
-                                    },
-                                    onSelected = { missedOnly = it },
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
+                            item(key = "recents_filters") {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ExpressiveChoiceGroup(
+                                        values = availableRecentsFilters,
+                                        selected = activeFilter,
+                                        label = { filter ->
+                                            when (filter) {
+                                                RecentsFilter.ALL -> stringResource(R.string.expressive_all)
+                                                RecentsFilter.MISSED -> stringResource(R.string.expressive_missed)
+                                                RecentsFilter.VOIP -> stringResource(R.string.expressive_filter_voip)
+                                                RecentsFilter.RECORDED -> stringResource(R.string.expressive_filter_recorded)
+                                                RecentsFilter.SIM1 -> stringResource(R.string.expressive_sim_number, 1)
+                                                RecentsFilter.SIM2 -> stringResource(R.string.expressive_sim_number, 2)
+                                            }
+                                        },
+                                        onSelected = { recentsFilterName = it.name },
+                                        scrollable = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (groups.isNotEmpty()) {
+                                        FilledTonalIconButton(
+                                            onClick = {
+                                                selectionMode = !selectionMode
+                                                if (!selectionMode) selectedGroupIds = emptySet()
+                                            },
+                                            modifier = Modifier.size(40.dp),
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = if (selectionMode) MaterialTheme.colorScheme.primaryContainer
+                                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = if (selectionMode) MaterialTheme.colorScheme.onPrimaryContainer
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        ) {
+                                            Symbol(
+                                                if (selectionMode) DialerSymbol.Close else DialerSymbol.Delete,
+                                                stringResource(if (selectionMode) R.string.expressive_cancel else R.string.expressive_select_calls),
+                                                Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (selectionMode && groups.isNotEmpty()) {
+                                item(key = "recents_batch_bar") {
+                                    val visibleIds = groups.map { it.id }.toSet()
+                                    val activeSelected = selectedGroupIds.intersect(visibleIds)
+                                    val allSelected = activeSelected.size == visibleIds.size && visibleIds.isNotEmpty()
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.expressive_selected_count, activeSelected.size),
+                                                Modifier.weight(1f),
+                                                style = MaterialTheme.typography.titleSmallEmphasized
+                                            )
+                                            TextButton(onClick = {
+                                                selectedGroupIds = if (allSelected) emptySet() else visibleIds
+                                            }) {
+                                                Text(stringResource(if (allSelected) R.string.expressive_cancel else R.string.expressive_select_all))
+                                            }
+                                            FilledTonalButton(
+                                                onClick = { confirmBatchDelete = true },
+                                                enabled = activeSelected.isNotEmpty(),
+                                                colors = ButtonDefaults.filledTonalButtonColors(
+                                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                            ) {
+                                                Symbol(DialerSymbol.Delete, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(stringResource(R.string.expressive_delete))
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             if (dialableQuery != null) {
                                 item(key = "direct_number_action") {
@@ -424,6 +539,15 @@ fun DialerHome(
                                         },
                                         onRequestDelete = { delete = group },
                                         onDelete = { completed -> onDelete(group.calls, completed) },
+                                        selectionMode = selectionMode,
+                                        selected = group.id in selectedGroupIds,
+                                        onToggleSelect = {
+                                            selectedGroupIds = if (group.id in selectedGroupIds) {
+                                                selectedGroupIds - group.id
+                                            } else {
+                                                selectedGroupIds + group.id
+                                            }
+                                        },
                                         first = first, last = last,
                                         modifier = Modifier.animateItem(placementSpec = null))
                                 }
@@ -696,6 +820,41 @@ fun DialerHome(
         text = { Text(stringResource(R.string.expressive_delete_group_body)) },
         confirmButton = { TextButton(onClick = { onDelete(selected.calls) {}; delete = null }) { Text(stringResource(R.string.expressive_delete)) } },
         dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(R.string.expressive_cancel)) } }) }
+    if (confirmBatchDelete) {
+        val targetGroups = groups.filter { it.id in selectedGroupIds }
+        val targetCalls = targetGroups.flatMap { it.calls }
+        AlertDialog(
+            onDismissRequest = { confirmBatchDelete = false },
+            icon = { Symbol(DialerSymbol.Delete) },
+            iconContentColor = MaterialTheme.colorScheme.error,
+            title = { Text(stringResource(R.string.expressive_delete_selected_title)) },
+            text = { Text(stringResource(R.string.expressive_delete_selected_body, targetCalls.size)) },
+            confirmButton = {
+                TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        confirmBatchDelete = false
+                        if (targetCalls.isNotEmpty()) {
+                            onDelete(targetCalls) { success ->
+                                if (success) {
+                                    selectionMode = false
+                                    selectedGroupIds = emptySet()
+                                }
+                            }
+                        } else {
+                            selectionMode = false
+                            selectedGroupIds = emptySet()
+                        }
+                    }
+                ) { Text(stringResource(R.string.expressive_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBatchDelete = false }) {
+                    Text(stringResource(R.string.expressive_cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable

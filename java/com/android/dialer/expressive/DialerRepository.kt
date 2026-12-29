@@ -30,6 +30,8 @@ import android.telephony.PhoneNumberUtils
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.android.dialer.callrecord.CallRecordingDataStore
+import com.android.dialer.callrecord.CallRecordingNumbers
 import com.android.dialer.telecom.TelecomUtil
 import com.android.dialer.spam.CarrierCallIdentityStore
 import com.android.dialer.voip.VoipCallHistory
@@ -59,6 +61,15 @@ class DialerRepository(private val context: Context) {
         val numberKeys = mutableMapOf<String, String>()
         val contactNames = mutableMapOf<String, String>()
         val simNumbers = mutableMapOf<PhoneAccountHandle, Int?>()
+        val recordedKeys = runCatching {
+            val store = CallRecordingDataStore()
+            try {
+                store.open(context)
+                store.getRecordedNumberKeys(country)
+            } finally {
+                store.close()
+            }
+        }.getOrDefault(emptySet())
         if (contactsAllowed) context.contentResolver.query(Phone.CONTENT_URI,
             arrayOf(Phone.CONTACT_ID, Phone.LOOKUP_KEY, Phone.DISPLAY_NAME_PRIMARY, Phone.NUMBER,
                 Phone.STARRED, Phone.IS_SUPER_PRIMARY, Phone.IS_PRIMARY),
@@ -97,10 +108,13 @@ class DialerRepository(private val context: Context) {
                         contactNames[PhoneNumberUtils.extractNetworkPortion(numberKey)]
                     } else null
                 } else null
+                val hasRecording = number.isNotBlank() &&
+                    CallRecordingNumbers.key(number, country) in recordedKeys
                 calls += RecentCall(cursor.getLong(0), contactName ?: cursor.getString(1).orEmpty(), number,
                     cursor.getLong(3), cursor.getLong(4), cursor.getInt(5), presentation,
                     numberKey, simNumber,
-                    identity.getSpamStatus(), identity.getVerificationStatus())
+                    identity.getSpamStatus(), identity.getVerificationStatus(),
+                    hasRecording = hasRecording)
             }
         }
         calls += VoipCallHistory.load(context)
