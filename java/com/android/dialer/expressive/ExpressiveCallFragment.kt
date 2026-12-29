@@ -292,7 +292,9 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                             .padding(top = topInset),
                         header = {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                val liveCall = com.android.incallui.call.CallList.getInstance().firstCall
+                                val transportLabel = CallTransport.liveLabel(primaryCallState.isWifi(), liveCall?.extras)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     if (primaryInfoState.isWorkCall()) {
                                         Symbol(DialerSymbol.Work, modifier = Modifier.size(18.dp))
@@ -303,6 +305,22 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                                             color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .9f),
                                             contentColor = MaterialTheme.colorScheme.onSurface) {
                                             Text(it, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                    if (transportLabel != 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (fullScreenCaller) Color.White.copy(alpha = 0.16f)
+                                            else MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = if (fullScreenCaller) Color.White
+                                            else MaterialTheme.colorScheme.onSecondaryContainer,
+                                            border = if (fullScreenCaller) BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)) else null
+                                        ) {
+                                            Text(
+                                                stringResource(transportLabel),
+                                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
                                         }
                                     }
                                 }

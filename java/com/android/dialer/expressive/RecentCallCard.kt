@@ -211,6 +211,13 @@ internal fun RecentCallCard(
                             if (call.voipAppName != null) Text(call.voipAppName,
                                 style = MaterialTheme.typography.labelSmall, color = colors.primary)
                             else CallSimLabel(call.simNumber)
+                            val transportLabel = CallTransport.historyLabel(call.features)
+                            if (transportLabel != 0) {
+                                ExpressiveStatusBadge(
+                                    stringResource(transportLabel),
+                                    CallerBadgeTone.Neutral
+                                )
+                            }
                             if (call.hasRecording) {
                                 ExpressiveStatusBadge(
                                     stringResource(R.string.expressive_recorded),
