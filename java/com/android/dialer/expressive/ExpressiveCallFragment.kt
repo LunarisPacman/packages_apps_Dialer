@@ -129,10 +129,16 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                     bottomMargin = (104 * resources.displayMetrics.density).toInt()
                 })
             ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-                val roundedControls = PreferenceManager.getDefaultSharedPreferences(context)
-                    .getBoolean(ROUNDED_CALL_CONTROLS_KEY, false)
+                val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+                val roundedControls = prefs.getBoolean(ROUNDED_CALL_CONTROLS_KEY, false)
+                val style = CallerScreenStylePreferences.readAndMigrate(prefs)
+                val baseMarginDp = when {
+                    roundedControls -> 176
+                    style == CALLER_STYLE_COLOROS17 || style == CALLER_STYLE_ONEUI9 || style == CALLER_STYLE_NOS_REDESIGN -> 114
+                    else -> 92
+                }
                 findViewById<FrameLayout>(R.id.incall_dialpad_container).updateLayoutParams<FrameLayout.LayoutParams> {
-                    bottomMargin = ((if (roundedControls) 176 else 80) * resources.displayMetrics.density).toInt() +
+                    bottomMargin = (baseMarginDp * resources.displayMetrics.density).toInt() +
                         insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
                 }
                 insets
