@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceManager
 import com.android.dialer.R
 import com.android.dialer.sip.SipAccounts
@@ -287,8 +288,15 @@ private fun DialpadNumberField(
                 }
             }
             InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+                val digitFontSize = when {
+                    input.text.length > 20 -> 19.sp
+                    input.text.length > 16 -> 22.sp
+                    input.text.length > 12 -> 26.sp
+                    else -> 32.sp
+                }
                 TextField(input, onInput, Modifier.weight(1f),
                     textStyle = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                        fontSize = digitFontSize,
                         textAlign = TextAlign.Center,
                         textDirection = TextDirection.Ltr,
                         fontFeatureSettings = "tnum"

@@ -145,7 +145,15 @@ internal fun RecentCallCard(
                     val resolvedNumber = if (call.number.isNotBlank()) call.number
                         else (call.voipContactUri?.takeIf { it.startsWith("tel:") }?.removePrefix("tel:").orEmpty())
                     Box(contentAlignment = Alignment.BottomEnd) {
-                        ContactAvatar(name, number = resolvedNumber)
+                        ContactAvatar(
+                            name,
+                            modifier = if (call.type == Calls.MISSED_TYPE) {
+                                Modifier.border(1.5.dp, colors.error.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                            } else {
+                                Modifier
+                            },
+                            number = resolvedNumber
+                        )
                         if (call.voipPackage != null) {
                             val appIcon = remember(call.voipPackage) {
                                 try {

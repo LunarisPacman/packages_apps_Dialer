@@ -331,8 +331,8 @@ fun FloatingDialerBar(
         color = if (glass != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = if (glass != null) 0.dp else 2.dp,
         border = if (glass != null) BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            0.85.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
         ) else null,
         modifier = Modifier
             .widthIn(max = if (compact) 280.dp else 440.dp)
@@ -341,8 +341,9 @@ fun FloatingDialerBar(
                     Modifier.dialerGlass(
                         backdrop = glass,
                         shape = shape,
-                        tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-                        highlight = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                        blurRadius = 32.dp,
+                        tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f),
+                        highlight = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f),
                     )
                 } else {
                     Modifier
