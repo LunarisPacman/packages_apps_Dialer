@@ -346,4 +346,6 @@
     <string name="expressive_contact_ringtone_value">Ringtone · %1$s</string>
     <string name="expressive_contact_ringtone_saved">Contact ringtone updated</string>
     <string name="expressive_contact_ringtone_silent">Silent</string>
+    <string name="expressive_liquid_glass_lens">Liquid lens glass</string>
+    <string name="expressive_liquid_glass_lens_summary">Add optical rim refraction to frosted glass bars and call controls</string>
 </resources>

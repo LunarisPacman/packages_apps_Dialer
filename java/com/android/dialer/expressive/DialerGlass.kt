@@ -15,7 +15,13 @@
  */
 package com.android.dialer.expressive
 
+import android.content.SharedPreferences
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +38,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -42,11 +49,70 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
+import androidx.preference.PreferenceManager
 
 val DIALER_GLASS_BLUR: Dp = 24.dp
+internal const val LIQUID_GLASS_LENS_KEY = "liquid_glass_lens"
+
+private const val LIQUID_LENS_SHADER = """
+uniform shader content;
+uniform float2 size;
+uniform float radius;
+uniform float bevel;
+uniform float refraction;
+uniform float chromatic;
+half4 main(float2 xy) {
+  float2 hs = size * 0.5;
+  float2 c = xy - hs;
+  float minHalf = max(min(hs.x, hs.y), 0.0);
+  float r = clamp(radius, 0.0, minHalf);
+  float2 k = abs(c) - hs + r;
+  float sd = length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - r;
+  float h = min(bevel, minHalf * 0.5);
+  half4 base = content.eval(xy);
+  half3 color = base.rgb;
+  if (h >= 1.0 && -sd < h) {
+    float x = clamp(1.0 + min(sd, 0.0) / h, 0.0, 1.0);
+    float bend = 1.0 - sqrt(max(1.0 - x * x, 0.0));
+    float2 q = abs(c) - hs + min(r * 1.5, minHalf);
+    float2 n = (q.x >= 0.0 || q.y >= 0.0)
+        ? normalize(max(q, 0.0) + 0.0001)
+        : (q.x >= q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+    n *= float2(c.x < 0.0 ? -1.0 : 1.0, c.y < 0.0 ? -1.0 : 1.0);
+    float2 dir = normalize(n + c / max(length(c), 0.001));
+    float disp = min(bend * refraction * h / bevel, minHalf + min(sd, 0.0));
+    float2 at = xy - dir * disp;
+    float2 split = dir * bend * chromatic * 0.3 * h;
+    color = half3(content.eval(at + split).r, content.eval(at).g,
+        content.eval(at - split).b);
+  }
+  half luma = dot(color, half3(0.2126, 0.7152, 0.0722));
+  color = mix(half3(luma), color, 1.35);
+  return half4(clamp(color, half3(0.0), half3(1.0)), base.a);
+}
+"""
+
+@Composable
+internal fun rememberLiquidGlassLens(): Boolean {
+    val context = LocalContext.current
+    val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    var enabled by remember(preferences) { mutableStateOf(preferences.getBoolean(LIQUID_GLASS_LENS_KEY, false)) }
+    DisposableEffect(preferences) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == LIQUID_GLASS_LENS_KEY) {
+                enabled = preferences.getBoolean(LIQUID_GLASS_LENS_KEY, false)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        enabled = preferences.getBoolean(LIQUID_GLASS_LENS_KEY, false)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return enabled
+}
 
 @Stable
 class DialerGlassBackdrop internal constructor(
@@ -79,6 +145,7 @@ fun Modifier.dialerGlass(
     highlight: Color = Color.Unspecified,
 ): Modifier = composed {
     val effectLayer = rememberGraphicsLayer()
+    val liquidLens = rememberLiquidGlassLens()
     var selfCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
 
     this
@@ -97,7 +164,37 @@ fun Modifier.dialerGlass(
 
             val radiusPx = blurRadius.toPx()
             effectLayer.renderEffect =
-                if (radiusPx > 0f) BlurEffect(null, radiusPx, radiusPx, TileMode.Clamp) else null
+                if (liquidLens && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    size.width > 1f && size.height > 1f) {
+                    runCatching {
+                        val lens = RuntimeShader(LIQUID_LENS_SHADER)
+                        val half = minOf(size.width, size.height) * 0.5f
+                        val bevel = maxOf(1f, 9.dp.toPx())
+                        lens.setFloatUniform("size", size.width, size.height)
+                        lens.setFloatUniform("radius", half)
+                        lens.setFloatUniform("bevel", bevel)
+                        lens.setFloatUniform("refraction", 18.dp.toPx())
+                        lens.setFloatUniform("chromatic", 0.16f)
+                        val lensEffect = AndroidRenderEffect.createRuntimeShaderEffect(lens, "content")
+                        val combined = if (radiusPx > 0f) {
+                            val softBlur = AndroidRenderEffect.createBlurEffect(
+                                maxOf(1f, radiusPx * 0.42f),
+                                maxOf(1f, radiusPx * 0.42f),
+                                Shader.TileMode.CLAMP
+                            )
+                            AndroidRenderEffect.createChainEffect(lensEffect, softBlur)
+                        } else {
+                            lensEffect
+                        }
+                        combined.asComposeRenderEffect()
+                    }.getOrElse {
+                        if (radiusPx > 0f) BlurEffect(null, radiusPx, radiusPx, TileMode.Clamp) else null
+                    }
+                } else if (radiusPx > 0f) {
+                    BlurEffect(null, radiusPx, radiusPx, TileMode.Clamp)
+                } else {
+                    null
+                }
             effectLayer.record(size.toIntSize()) {
                 translate(-offset.x, -offset.y) {
                     drawLayer(sourceLayer)
