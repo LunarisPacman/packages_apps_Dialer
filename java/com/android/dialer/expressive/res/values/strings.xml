@@ -103,6 +103,8 @@
     <string name="expressive_keypad">Keypad</string>
     <string name="expressive_search">Search people or numbers</string>
     <string name="expressive_clear">Clear search</string>
+    <string name="expressive_search_call_number">Call %1$s</string>
+    <string name="expressive_search_direct_actions">Quick actions for this number</string>
     <string name="expressive_loading">Getting things ready…</string>
     <string name="expressive_load_failed">Couldn’t load your phone data</string>
     <string name="expressive_try_again">Try again in a moment.</string>

@@ -282,6 +282,9 @@ fun DialerHome(
                 val contactNameGroups = remember(contacts, page, groupContactsByName) {
                     if (page == 3 && groupContactsByName) groupContactsByDisplayName(contacts) else emptyList()
                 }
+                val dialableQuery = remember(query) {
+                    query.trim().takeIf { isDialableSearchQuery(it) }
+                }
                 when {
                     loading -> ExpressiveLoading(stringResource(R.string.expressive_loading))
                     error -> EmptyDialerState(DialerSymbol.History, stringResource(R.string.expressive_load_failed),
@@ -317,7 +320,18 @@ fun DialerHome(
                                     modifier = Modifier.padding(bottom = 4.dp)
                                 )
                             }
-                            if (groups.isEmpty() && recentContactMatches.isEmpty()) item {
+                            if (dialableQuery != null) {
+                                item(key = "direct_number_action") {
+                                    DirectNumberSearchCard(
+                                        number = dialableQuery,
+                                        onCall = { placeCall(dialableQuery) },
+                                        onMessage = { dismissSearchInput(); onMessage(dialableQuery) },
+                                        onWhatsApp = { dismissSearchInput(); onWhatsApp(dialableQuery) },
+                                        onSave = { dismissSearchInput(); onAddContact(dialableQuery) }
+                                    )
+                                }
+                            }
+                            if (groups.isEmpty() && recentContactMatches.isEmpty() && dialableQuery == null) item {
                                 EmptyDialerState(DialerSymbol.History, stringResource(R.string.expressive_no_calls),
                                     stringResource(if (query.isBlank()) R.string.expressive_no_calls_body else R.string.expressive_no_results))
                             }
@@ -365,11 +379,23 @@ fun DialerHome(
                                 itemsIndexed(recentContactMatches, key = { _, it -> "search_contact_${it.id}:${it.number}" }) { index, contact ->
                                     ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
                                         onCall = { placeCall(contact.number) },
+                                        query = query,
                                         shape = dialerGroupedShape(index == 0, index == recentContactMatches.lastIndex),
                                         modifier = Modifier.animateItem(placementSpec = null))
                                 }
                             }
                         } else {
+                            if (page == 3 && dialableQuery != null) {
+                                item(key = "contacts_direct_number_action") {
+                                    DirectNumberSearchCard(
+                                        number = dialableQuery,
+                                        onCall = { placeCall(dialableQuery) },
+                                        onMessage = { dismissSearchInput(); onMessage(dialableQuery) },
+                                        onWhatsApp = { dismissSearchInput(); onWhatsApp(dialableQuery) },
+                                        onSave = { dismissSearchInput(); onAddContact(dialableQuery) }
+                                    )
+                                }
+                            }
                             if (page == 3) item {
                                 TextButton(onClick = { onAddContact("") }) {
                                     Symbol(DialerSymbol.Add); Text(stringResource(R.string.expressive_create_contact), Modifier.padding(start = 12.dp))
@@ -379,7 +405,7 @@ fun DialerHome(
                                 Text(stringResource(R.string.expressive_photo_hint), Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (displayedContacts.isEmpty()) item {
+                            if (displayedContacts.isEmpty() && dialableQuery == null) item {
                                 EmptyDialerState(if (page == 2) DialerSymbol.Star else DialerSymbol.People,
                                     stringResource(if (page == 2) R.string.expressive_no_favorites else R.string.expressive_no_contacts),
                                     stringResource(if (query.isNotBlank()) R.string.expressive_no_results else if (page == 2) R.string.expressive_favorites_body else R.string.expressive_contacts_body))
@@ -418,9 +444,11 @@ fun DialerHome(
                                         val contact = group.people.first()
                                         ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
                                             onCall = { placeCall(contact.number) },
+                                            query = query,
                                             shape = shape,
                                             modifier = Modifier.animateItem(placementSpec = null))
                                     } else {
+                                        val highlight = MaterialTheme.colorScheme.primary
                                         Surface(modifier = Modifier.animateItem(placementSpec = null),
                                             shape = shape,
                                             color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -433,7 +461,7 @@ fun DialerHome(
                                                     .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
                                                     verticalAlignment = Alignment.CenterVertically) {
                                                     ContactAvatar(group.name, number = group.people.first().number)
-                                                    Text(group.name, Modifier.weight(1f).padding(horizontal = 12.dp),
+                                                    Text(highlightedSearchText(group.name, query, highlight), Modifier.weight(1f).padding(horizontal = 12.dp),
                                                         style = MaterialTheme.typography.titleMediumEmphasized,
                                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
@@ -452,7 +480,7 @@ fun DialerHome(
                                                                 )
                                                                 .padding(start = 14.dp, end = 14.dp),
                                                                 verticalAlignment = Alignment.CenterVertically) {
-                                                                Text(contact.number, Modifier.weight(1f).padding(horizontal = 12.dp),
+                                                                Text(highlightedSearchText(contact.number, query, highlight), Modifier.weight(1f).padding(horizontal = 12.dp),
                                                                     style = MaterialTheme.typography.bodySmall,
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                                 IconButton(
@@ -473,6 +501,7 @@ fun DialerHome(
                             } else itemsIndexed(contacts, key = { _, contact -> "${contact.id}:${contact.number}" }) { index, contact ->
                                 ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
                                     onCall = { placeCall(contact.number) },
+                                    query = query,
                                     shape = dialerGroupedShape(index == 0, index == contacts.lastIndex),
                                     modifier = Modifier.animateItem(placementSpec = null))
                             }
@@ -637,20 +666,102 @@ private fun SwipeToCallContainer(
 }
 
 @Composable
+private fun DirectNumberSearchCard(
+    number: String,
+    onCall: () -> Unit,
+    onMessage: () -> Unit,
+    onWhatsApp: () -> Unit,
+    onSave: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    Modifier.size(44.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Symbol(DialerSymbol.Phone)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.expressive_search_call_number, number),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        stringResource(R.string.expressive_search_direct_actions),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onCall,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Symbol(DialerSymbol.Phone, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.expressive_call), maxLines = 1)
+                }
+                FilledTonalButton(onClick = onMessage) {
+                    Symbol(DialerSymbol.Message, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.expressive_message), maxLines = 1)
+                }
+                FilledTonalButton(onClick = onWhatsApp) {
+                    Text("WhatsApp", maxLines = 1)
+                }
+                FilledTonalIconButton(onClick = onSave, modifier = Modifier.size(40.dp)) {
+                    Symbol(DialerSymbol.Add, stringResource(R.string.expressive_create_contact))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ContactRow(
     contact: Person, onClick: () -> Unit, onCall: () -> Unit,
+    query: String = "",
     shape: Shape = RoundedCornerShape(24.dp), modifier: Modifier = Modifier
 ) {
     val canCall = contact.number.isNotBlank()
+    val highlight = MaterialTheme.colorScheme.primary
     SwipeToCallContainer(enabled = canCall, shape = shape, onCall = onCall, modifier = modifier) {
         Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onClick).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 ContactAvatar(contact.name, number = contact.number)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(contact.name, style = MaterialTheme.typography.titleMediumEmphasized,
+                    Text(highlightedSearchText(contact.name, query, highlight), style = MaterialTheme.typography.titleMediumEmphasized,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(contact.number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(highlightedSearchText(contact.number, query, highlight), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onCall, enabled = canCall) {
                     Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, contact.name))
