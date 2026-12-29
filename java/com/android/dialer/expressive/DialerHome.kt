@@ -96,7 +96,9 @@ fun DialerHome(
     onAutoRecording: (String, Boolean, (Boolean) -> Unit) -> Unit,
     onSipCall: ((String) -> Unit)? = null,
     simOptions: List<SimOption> = emptyList(),
-    onCallWithSim: ((String, PhoneAccountHandle?) -> Unit)? = null
+    onCallWithSim: ((String, PhoneAccountHandle?) -> Unit)? = null,
+    postCallEvent: PostCallEvent? = null,
+    onDismissPostCall: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val openVoipContact = rememberVoipContactOpener()
@@ -823,6 +825,37 @@ fun DialerHome(
             text = { Text(selected.typeLabel()) }, confirmButton = {
                 TextButton(onClick = { delete = selectedGroup; recent = null }) { Text(stringResource(R.string.expressive_delete_history)) }
             }, dismissButton = { TextButton(onClick = { recent = null }) { Text(stringResource(R.string.expressive_cancel)) } })
+    }
+    postCallEvent?.let { event ->
+        val matchedContact = remember(event.number, data.people) {
+            data.people.firstOrNull { PhoneNumberUtils.compare(it.number, event.number) }
+        }
+        val displayName = matchedContact?.name?.takeIf { it.isNotBlank() } ?: event.number
+        PostCallSummarySheet(
+            event = event,
+            contact = matchedContact,
+            onDismiss = onDismissPostCall,
+            onCall = { onDismissPostCall(); placeCall(event.number) },
+            onMessage = { onDismissPostCall(); onMessage(event.number) },
+            onWhatsApp = { onDismissPostCall(); onWhatsApp(event.number) },
+            onSaveContact = { onDismissPostCall(); onAddContact(event.number) },
+            onRemind = {
+                onDismissPostCall()
+                remind = RecentCall(
+                    id = 0L,
+                    name = displayName,
+                    number = event.number,
+                    date = event.disconnectTimeMillis,
+                    duration = event.durationSeconds,
+                    type = if (event.isIncoming) Calls.INCOMING_TYPE else Calls.OUTGOING_TYPE,
+                    presentation = Calls.PRESENTATION_ALLOWED
+                )
+            },
+            onRecordings = {
+                onDismissPostCall()
+                showRecordings(displayName, event.number)
+            }
+        )
     }
     remind?.let { selected ->
         val name = selected.displayName()

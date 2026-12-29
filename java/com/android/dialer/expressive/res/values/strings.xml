@@ -125,6 +125,10 @@
     <string name="expressive_reminders_banner_title">Call-back reminders</string>
     <string name="expressive_reminders_call_now">Call now</string>
     <string name="expressive_reminders_snooze">Snooze 15m</string>
+    <string name="expressive_post_call_summary_title">Post-call action sheet</string>
+    <string name="expressive_post_call_summary_desc">Show quick actions to save, message, or set a reminder after a call ends</string>
+    <string name="expressive_post_call_duration">Call ended · %1$s</string>
+    <string name="expressive_post_call_recordings">Call recordings (%1$d)</string>
     <string name="expressive_no_calls">A fresh start</string>
     <string name="expressive_no_calls_body">Your recent calls will appear here.</string>
     <string name="expressive_no_results">Try a different name or number.</string>

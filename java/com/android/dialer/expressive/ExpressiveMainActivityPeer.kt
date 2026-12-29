@@ -73,6 +73,7 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
     private var hiddenNavItems by mutableStateOf<Set<String>>(emptySet())
     private var speedDial by mutableStateOf<Map<Int, SpeedDialEntry>>(emptyMap())
     private var simOptions by mutableStateOf<List<SimOption>>(emptyList())
+    private var postCallEvent by mutableStateOf<PostCallEvent?>(null)
     private var job: Job? = null
     private var observing = false
     private var photoNumber: String? = null
@@ -157,6 +158,8 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
                         onSipCall = if (sipAvailable) ({ target -> sipTarget = target }) else null,
                         simOptions = simOptions,
                         onCallWithSim = { number, handle -> call(number, accountHandle = handle) },
+                        postCallEvent = postCallEvent,
+                        onDismissPostCall = { postCallEvent = null },
                         onCall = { call(it) }, onVideo = { call(it, true) }, onVoicemail = { voicemail() },
                         onPermissions = { permissions.launch(arrayOf(Manifest.permission.READ_CONTACTS,
                             Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE,
@@ -300,6 +303,7 @@ class ExpressiveMainActivityPeer(private val activity: MainActivity) : MainActiv
     override fun onActivityResume() {
         sipAvailable = runCatching { SipAccounts.load(activity).accounts.any { it.enabled } }.getOrDefault(false)
         simOptions = PreferredSimStore.loadSimOptions(activity)
+        PostCallSummaryStore.consumePending(activity)?.let { postCallEvent = it }
         speedDial = speedDialStore.load()
         compactFloatingBar = PreferenceManager.getDefaultSharedPreferences(activity)
             .getBoolean("compact_floating_bar", false)
