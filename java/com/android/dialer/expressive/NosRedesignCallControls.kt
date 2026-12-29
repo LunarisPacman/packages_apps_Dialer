@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -142,7 +143,10 @@ internal fun NosRedesignCallButton(
                 ),
             shape = CircleShape,
             color = containerColor,
-            border = if (!selected) BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)) else null
+            border = if (!selected) BorderStroke(
+                1.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f)))
+            ) else null
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -220,7 +224,10 @@ internal fun NosRedesignEndCallButton(
                 ),
             shape = RoundedCornerShape(height / 2),
             color = containerColor,
-            border = null
+            border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent))
+            )
         ) {
             Box(
                 contentAlignment = Alignment.Center,

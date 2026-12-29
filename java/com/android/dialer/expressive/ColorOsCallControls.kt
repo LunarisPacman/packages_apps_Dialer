@@ -191,7 +191,14 @@ internal fun ColorOsCallButton(
                         )
                     }
                 )
-                .border(BorderStroke(1.1.dp, animatedBorderColor), CircleShape)
+                .border(
+                    BorderStroke(
+                        1.1.dp,
+                        if (selected) Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.85f)))
+                        else Brush.verticalGradient(listOf(animatedBorderColor.copy(alpha = 0.58f), animatedBorderColor.copy(alpha = 0.18f)))
+                    ),
+                    CircleShape
+                )
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -311,7 +318,13 @@ internal fun ColorOsEndCallButton(
                         )
                     )
                 )
-                .border(BorderStroke(1.2.dp, Color.White.copy(alpha = 0.35f)), shape)
+                .border(
+                    BorderStroke(
+                        1.2.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.14f)))
+                    ),
+                    shape
+                )
                 .clickable(
                     enabled = enabled,
                     role = Role.Button,

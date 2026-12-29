@@ -21,8 +21,10 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +33,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -161,6 +165,15 @@ internal fun HyperOsCallerBackground(photo: ImageBitmap?, modifier: Modifier = M
                 scaleY = 1.08f
                 renderEffect = blur
             }, contentScale = ContentScale.Crop)
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.0f to Color.Black.copy(alpha = 0.22f),
+                    0.45f to Color.Black.copy(alpha = 0.08f),
+                    1.0f to Color.Black.copy(alpha = 0.34f)
+                )
+            )
+        )
     }
 }
 
@@ -175,8 +188,13 @@ internal fun HyperOsCallerAvatar(
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface) {
+    Surface(
+        modifier.shadow(10.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
+    ) {
         if (painter != null) Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
             Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(.7f))
@@ -232,9 +250,18 @@ internal fun OneUiCallerAvatar(
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    Surface(modifier, shape = androidx.compose.foundation.shape.CircleShape,
-        color = Color.White.copy(alpha = 0.2f),
-        contentColor = Color.White) {
+    Surface(
+        modifier.shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f)),
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.20f),
+        contentColor = Color.White,
+        border = BorderStroke(
+            1.5.dp,
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.16f))
+            )
+        )
+    ) {
         if (painter != null) Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
             Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(.6f))
@@ -335,18 +362,33 @@ internal fun NosRedesignCallerAvatar(
         fallbackPhotoResId != 0 -> painterResource(fallbackPhotoResId)
         else -> null
     }
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = Color(0xFF1E1E1E),
-        contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    Box(
+        modifier = modifier
+            .border(
+                BorderStroke(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))
+                    )
+                ),
+                CircleShape
+            )
+            .padding(5.dp),
+        contentAlignment = Alignment.Center
     ) {
-        if (painter != null) {
-            Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.55f))
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = CircleShape,
+            color = Color(0xFF1E1E1E),
+            contentColor = Color.White,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        ) {
+            if (painter != null) {
+                Image(painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Symbol(DialerSymbol.Person, modifier = Modifier.fillMaxSize(0.55f))
+                }
             }
         }
     }

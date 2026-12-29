@@ -137,7 +137,10 @@ internal fun OneUiCallCard(
             .border(
                 BorderStroke(
                     1.2.dp,
-                    if (dark) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.60f)
+                    Brush.verticalGradient(
+                        if (dark) listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))
+                        else listOf(Color.White.copy(alpha = 0.78f), Color.White.copy(alpha = 0.28f))
+                    )
                 ),
                 shape
             )
@@ -333,7 +336,13 @@ internal fun OneUiEndCallButton(
                         )
                     )
                 )
-                .border(BorderStroke(1.2.dp, Color.White.copy(alpha = 0.35f)), CircleShape)
+                .border(
+                    BorderStroke(
+                        1.2.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.16f)))
+                    ),
+                    CircleShape
+                )
                 .semantics {
                     contentDescription = "End call"
                 }

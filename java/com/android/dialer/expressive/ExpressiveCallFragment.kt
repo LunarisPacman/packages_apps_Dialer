@@ -31,8 +31,13 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -706,17 +711,49 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
             else -> primaryCallState.customLabel() ?: stringResource(R.string.expressive_calling)
         }
         if (status.isBlank()) return
+        val isActiveOrRecording = primaryCallState.state() == DialerCallState.ACTIVE || recording
+        val pulseTransition = rememberInfiniteTransition(label = "call status pulse")
+        val dotAlpha by pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "status dot alpha"
+        )
         if (nosRedesign) {
-            Text(status, style = MaterialTheme.typography.bodyLarge.copy(
-                fontFamily = NdotFontFamily,
-                fontSize = 20.sp,
-                letterSpacing = 2.5.sp
-            ), color = Color.White.copy(alpha = .92f), textAlign = TextAlign.Center)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isActiveOrRecording) {
+                    Box(
+                        Modifier.size(8.dp)
+                            .alpha(dotAlpha)
+                            .background(if (recording) EndCallRed else AnswerGreen, CircleShape)
+                    )
+                }
+                Text(status, style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = NdotFontFamily,
+                    fontSize = 20.sp,
+                    letterSpacing = 2.5.sp
+                ), color = Color.White.copy(alpha = .92f), textAlign = TextAlign.Center)
+            }
             return
         }
         if (hyperOs) {
-            Text(status, style = MaterialTheme.typography.bodyMedium,
-                color = LocalContentColor.current.copy(alpha = .76f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isActiveOrRecording) {
+                    Box(
+                        Modifier.size(7.dp)
+                            .alpha(dotAlpha)
+                            .background(if (recording) EndCallRed else AnswerGreen, CircleShape)
+                    )
+                }
+                Text(status, style = MaterialTheme.typography.bodyMedium,
+                    color = LocalContentColor.current.copy(alpha = .82f))
+            }
             return
         }
         Surface(shape = CircleShape,
@@ -726,6 +763,13 @@ open class ExpressiveCallFragment : Fragment(), InCallScreen, InCallButtonUi, Au
                 if (isVoicemail) {
                     Symbol(DialerSymbol.Voicemail, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
+                } else if (isActiveOrRecording) {
+                    Box(
+                        Modifier.size(7.dp)
+                            .alpha(dotAlpha)
+                            .background(if (recording) Color(0xFFFF6B6B) else Color.White, CircleShape)
+                    )
+                    Spacer(Modifier.width(8.dp))
                 }
                 Text(status, style = MaterialTheme.typography.labelLargeEmphasized)
             }
