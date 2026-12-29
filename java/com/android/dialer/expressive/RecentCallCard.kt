@@ -54,6 +54,7 @@ internal fun RecentCallCard(
     onRequestDelete: () -> Unit, onDelete: ((Boolean) -> Unit) -> Unit,
     onWhatsAppCall: (RecentCall, Boolean) -> Unit = { _, _ -> },
     onWhatsAppMessage: (RecentCall) -> Unit = {},
+    onCallLongClick: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
@@ -242,9 +243,12 @@ internal fun RecentCallCard(
                         Symbol(DialerSymbol.Expand, modifier = Modifier.size(20.dp).graphicsLayer {
                             rotationZ = expandRotation
                         })
-                        if (call.callable) IconButton(onClick = onCall, enabled = !deleting) {
-                            Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, name))
-                        }
+                        if (call.callable) CallIconActionButton(
+                            onClick = onCall,
+                            onLongClick = onCallLongClick,
+                            enabled = !deleting,
+                            contentDescription = stringResource(R.string.expressive_call_person, name)
+                        )
                         else if (call.voipPackage != null) IconButton(onClick = { onWhatsAppCall(call, false) }, enabled = !deleting) {
                             Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_whatsapp_call))
                         }

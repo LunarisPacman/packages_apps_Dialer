@@ -563,6 +563,7 @@ fun DialerHome(
                                         },
                                         onRequestDelete = { delete = group },
                                         onDelete = { completed -> onDelete(group.calls, completed) },
+                                        onCallLongClick = if (simOptions.size > 1 && call.callable) ({ openQuickSimFor(call.number) }) else null,
                                         selectionMode = selectionMode,
                                         selected = group.id in selectedGroupIds,
                                         onToggleSelect = {
@@ -581,6 +582,7 @@ fun DialerHome(
                                 itemsIndexed(recentContactMatches, key = { _, it -> "search_contact_${it.id}:${it.number}" }) { index, contact ->
                                     ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
                                         onCall = { placeCall(contact.number) },
+                                        onCallLongClick = if (simOptions.size > 1) ({ openQuickSimFor(contact.number) }) else null,
                                         query = query,
                                         shape = dialerGroupedShape(index == 0, index == recentContactMatches.lastIndex),
                                         modifier = Modifier.animateItem(placementSpec = null))
@@ -655,6 +657,7 @@ fun DialerHome(
                                         val contact = group.people.first()
                                         ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
                                             onCall = { placeCall(contact.number) },
+                                            onCallLongClick = if (simOptions.size > 1) ({ openQuickSimFor(contact.number) }) else null,
                                             query = query,
                                             shape = shape,
                                             modifier = Modifier.animateItem(placementSpec = null))
@@ -694,12 +697,12 @@ fun DialerHome(
                                                                 Text(highlightedSearchText(contact.number, query, highlight), Modifier.weight(1f).padding(horizontal = 12.dp),
                                                                     style = MaterialTheme.typography.bodySmall,
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                IconButton(
+                                                                CallIconActionButton(
                                                                     onClick = { placeCall(contact.number) },
-                                                                    enabled = contact.number.isNotBlank()
-                                                                ) {
-                                                                    Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, group.name))
-                                                                }
+                                                                    onLongClick = if (simOptions.size > 1) ({ openQuickSimFor(contact.number) }) else null,
+                                                                    enabled = contact.number.isNotBlank(),
+                                                                    contentDescription = stringResource(R.string.expressive_call_person, group.name)
+                                                                )
                                                             }
                                                         }
                                                     }
@@ -724,6 +727,7 @@ fun DialerHome(
                                     item(key = "${contact.id}:${contact.number}") {
                                         ContactRow(contact, onClick = { dismissSearchInput(); person = contact },
                                             onCall = { placeCall(contact.number) },
+                                            onCallLongClick = if (simOptions.size > 1) ({ openQuickSimFor(contact.number) }) else null,
                                             query = query,
                                             shape = dialerGroupedShape(first, last),
                                             modifier = Modifier.animateItem(placementSpec = null))
@@ -754,6 +758,13 @@ fun DialerHome(
         }
     }
     var selectedDialpadSim by remember { mutableStateOf<PhoneAccountHandle?>(null) }
+    var quickSimNumber by remember { mutableStateOf<String?>(null) }
+    fun openQuickSimFor(number: String) {
+        if (simOptions.size > 1 && number.isNotBlank()) {
+            dismissSearchInput()
+            quickSimNumber = number
+        }
+    }
     LaunchedEffect(simOptions) {
         if (selectedDialpadSim != null && simOptions.none { it.handle == selectedDialpadSim }) {
             selectedDialpadSim = null
@@ -830,6 +841,56 @@ fun DialerHome(
             text = { Text(selected.typeLabel()) }, confirmButton = {
                 TextButton(onClick = { delete = selectedGroup; recent = null }) { Text(stringResource(R.string.expressive_delete_history)) }
             }, dismissButton = { TextButton(onClick = { recent = null }) { Text(stringResource(R.string.expressive_cancel)) } })
+    }
+    quickSimNumber?.let { targetNumber ->
+        if (simOptions.size > 1) {
+            DialerModalBottomSheet(onDismissRequest = { quickSimNumber = null }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                    Text(
+                        stringResource(R.string.expressive_quick_sim_title),
+                        Modifier.padding(bottom = 4.dp),
+                        style = MaterialTheme.typography.headlineSmallEmphasized
+                    )
+                    Text(
+                        targetNumber,
+                        Modifier.padding(bottom = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        simOptions.forEachIndexed { index, option ->
+                            Surface(
+                                onClick = {
+                                    quickSimNumber = null
+                                    if (onCallWithSim != null) onCallWithSim(targetNumber, option.handle)
+                                    else onCall(targetNumber)
+                                },
+                                shape = dialerGroupedShape(index == 0, index == simOptions.lastIndex),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Symbol(DialerSymbol.Sim)
+                                    Text(
+                                        option.label,
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Symbol(DialerSymbol.Phone, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     postCallEvent?.let { event ->
         val matchedContact = remember(event.number, data.people) {
@@ -1057,8 +1118,43 @@ private fun DirectNumberSearchCard(
 }
 
 @Composable
+internal fun CallIconActionButton(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    enabled: Boolean,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick?.let { longAction ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        longAction()
+                    }
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Symbol(
+            DialerSymbol.Phone,
+            contentDescription,
+            Modifier.size(24.dp)
+        )
+    }
+}
+
+@Composable
 private fun ContactRow(
     contact: Person, onClick: () -> Unit, onCall: () -> Unit,
+    onCallLongClick: (() -> Unit)? = null,
     query: String = "",
     shape: Shape = RoundedCornerShape(24.dp), modifier: Modifier = Modifier
 ) {
@@ -1075,9 +1171,12 @@ private fun ContactRow(
                     Text(highlightedSearchText(contact.number, query, highlight), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onCall, enabled = canCall) {
-                    Symbol(DialerSymbol.Phone, stringResource(R.string.expressive_call_person, contact.name))
-                }
+                CallIconActionButton(
+                    onClick = onCall,
+                    onLongClick = onCallLongClick,
+                    enabled = canCall,
+                    contentDescription = stringResource(R.string.expressive_call_person, contact.name)
+                )
             }
         }
     }
