@@ -47,6 +47,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -102,6 +103,13 @@ fun DialerHome(
     onDismissPostCall: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val glassStyle = remember(context) { com.android.dialer.util.DialerUiStyle.isGlass(context) }
+    var glassSearch by rememberSaveable { mutableStateOf(false) }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(tab) { if (tab != 0) glassSearch = false }
+    androidx.activity.compose.BackHandler(enabled = glassStyle && glassSearch && tab == 0) {
+        glassSearch = false; onQuery("")
+    }
     val openVoipContact = rememberVoipContactOpener()
     val callVoipContact = rememberVoipContactCaller()
     val messageVoipContact = rememberVoipContactMessenger()
@@ -190,10 +198,16 @@ fun DialerHome(
             quickSimNumber = number
         }
     }
-    Scaffold(containerColor = MaterialTheme.colorScheme.surface,
+    Scaffold(containerColor = if (glassStyle) glassCallsBaseColor() else MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            AnimatedVisibility(
+            if (glassStyle) {
+                if (!imeVisible) GlassDialerDock(tab,
+                    onRecents = { glassSearch = false; onTab(0) },
+                    onContacts = { glassSearch = false; onTab(3) },
+                    onKeypad = { onKeypad(true) },
+                    onSearch = { if (tab != 0) onTab(0); glassSearch = true })
+            } else AnimatedVisibility(
                 visible = !imeVisible,
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
                     slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
@@ -213,7 +227,7 @@ fun DialerHome(
             }
         }, floatingActionButton = {
             AnimatedVisibility(
-                visible = !imeVisible,
+                visible = !glassStyle && !imeVisible,
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
                     scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.85f),
                 exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
@@ -258,8 +272,9 @@ fun DialerHome(
                 .consumeWindowInsets(padding)
                 .fillMaxSize()
                 .widthIn(max = 840.dp)
+                .then(if (glassStyle) Modifier.glassCallsBackground() else Modifier)
                 .then(
-                    if (floatingBarBlur) {
+                    if (floatingBarBlur && !glassStyle) {
                         Modifier
                             .dialerGlassSource(glassBackdrop)
                             .background(MaterialTheme.colorScheme.surface)
@@ -281,6 +296,24 @@ fun DialerHome(
                     }
                 }
             }
+            if (glassStyle && tab == 0) {
+                val menu = availableRecentsFilters.map { filter ->
+                    GlassMenuAction(glassFilterLabel(filter), activeFilter == filter) { recentsFilterName = filter.name }
+                } + listOf(
+                    GlassMenuAction(stringResource(if (selectionMode) R.string.expressive_cancel else R.string.expressive_select_calls)) {
+                        selectionMode = !selectionMode
+                        selectedGroupIds = emptySet()
+                    },
+                    GlassMenuAction(stringResource(R.string.expressive_speed_dial)) { onTab(1) },
+                    GlassMenuAction(stringResource(R.string.expressive_favorites)) { onTab(2) },
+                    GlassMenuAction(stringResource(R.string.expressive_voicemail)) { onTab(4) },
+                    GlassMenuAction(stringResource(R.string.expressive_settings)) { onSettings() }
+                )
+                GlassRecentsHeader(activeFilter == RecentsFilter.ALL, activeFilter == RecentsFilter.MISSED,
+                    onAll = { recentsFilterName = RecentsFilter.ALL.name },
+                    onMissed = { recentsFilterName = RecentsFilter.MISSED.name },
+                    actions = menu, activeLabel = glassFilterLabel(activeFilter))
+            } else {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -296,14 +329,19 @@ fun DialerHome(
                 }
                 FilledTonalIconButton(onClick = onSettings) { Symbol(DialerSymbol.Settings, stringResource(R.string.expressive_settings)) }
             }
+            }
             AnimatedVisibility(
-                visible = tab != 1 && tab != 4,
+                visible = tab != 1 && tab != 4 && (!glassStyle || tab != 0 || glassSearch),
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
                     expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
                 exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
                     shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec())
             ) {
-                TextField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp).heightIn(min = 56.dp),
+                LaunchedEffect(glassStyle, glassSearch, tab) {
+                    if (glassStyle && glassSearch && tab == 0) searchFocus.requestFocus()
+                }
+                TextField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp).heightIn(min = 56.dp)
+                    .then(if (glassStyle) Modifier.focusRequester(searchFocus) else Modifier),
                     textStyle = MaterialTheme.typography.bodyLarge,
                     placeholder = { Text(stringResource(R.string.expressive_search)) },
                     leadingIcon = { Symbol(DialerSymbol.Search) },
@@ -409,7 +447,7 @@ fun DialerHome(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                         if (page == 0) {
-                            item(key = "recents_filters") {
+                            if (!glassStyle) item(key = "recents_filters") {
                                 Row(
                                     Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -579,7 +617,7 @@ fun DialerHome(
                                                 selectedGroupIds + group.id
                                             }
                                         },
-                                        first = first, last = last,
+                                        first = first, last = last, glassStyle = glassStyle,
                                         modifier = Modifier.animateItem(placementSpec = null))
                                 }
                             }

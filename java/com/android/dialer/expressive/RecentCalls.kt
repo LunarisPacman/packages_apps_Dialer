@@ -27,7 +27,7 @@ data class RecentCall(val id: Long, val name: String, val number: String, val da
     val verificationStatus: Int = CarrierCallIdentity.VERIFICATION_UNKNOWN,
     val voipPackage: String? = null, val voipAppName: String? = null,
     val voipContactUri: String? = null, val hasRecording: Boolean = false,
-    val features: Int = 0) {
+    val features: Int = 0, val numberLabel: String? = null) {
     val callable: Boolean get() = voipPackage == null && presentation == Calls.PRESENTATION_ALLOWED && number.isNotBlank()
 }
 

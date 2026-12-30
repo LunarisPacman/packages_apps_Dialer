@@ -42,6 +42,7 @@ public class MainActivity extends TransactionSafeActivity
   public static final String PREF_UI_STYLE = "dialer_ui_style";
   public static final String UI_STYLE_LUNARIS = "lunaris";
   public static final String UI_STYLE_PENGUIN = "penguin";
+  public static final String UI_STYLE_GLASS = "glass";
 
   private MainActivityPeer activePeer;
   private String mUiStyle;

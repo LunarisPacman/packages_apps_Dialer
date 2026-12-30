@@ -26,8 +26,14 @@ public final class DialerUiStyle {
   public static final String PREF_UI_STYLE = "dialer_ui_style";
   public static final String UI_STYLE_LUNARIS = "lunaris";
   public static final String UI_STYLE_PENGUIN = "penguin";
+  public static final String UI_STYLE_GLASS = "glass";
 
   private DialerUiStyle() {
+  }
+
+  public static boolean isGlass(Context context) {
+    return UI_STYLE_GLASS.equals(PreferenceManager.getDefaultSharedPreferences(context)
+        .getString(PREF_UI_STYLE, UI_STYLE_LUNARIS));
   }
 
   public static boolean isPenguin(Context context) {

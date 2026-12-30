@@ -60,8 +60,14 @@ internal fun RecentCallCard(
     onToggleSelect: () -> Unit = {},
     modifier: Modifier = Modifier,
     first: Boolean = true,
-    last: Boolean = true
+    last: Boolean = true,
+    glassStyle: Boolean = false
 ) {
+    if (glassStyle) {
+        GlassRecentRow(group, expanded, onExpand, onActions, onHistory, onRecordings, onCall,
+            onRequestDelete, onCallLongClick, selectionMode, selected, onToggleSelect, modifier)
+        return
+    }
     val call = group.latest
     val name = call.displayName()
     val shape = rememberAnimatedGroupedShape(first, last, expanded && !selectionMode)

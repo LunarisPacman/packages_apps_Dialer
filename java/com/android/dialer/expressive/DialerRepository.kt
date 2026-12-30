@@ -91,7 +91,7 @@ class DialerRepository(private val context: Context) {
         if (callsAllowed) context.contentResolver.query(Calls.CONTENT_URI,
             arrayOf(Calls._ID, Calls.CACHED_NAME, Calls.NUMBER, Calls.DATE, Calls.DURATION, Calls.TYPE,
                 Calls.NUMBER_PRESENTATION, Calls.PHONE_ACCOUNT_COMPONENT_NAME, Calls.PHONE_ACCOUNT_ID,
-                Calls.FEATURES),
+                Calls.FEATURES, Calls.CACHED_NUMBER_TYPE, Calls.CACHED_NUMBER_LABEL),
             "${Calls.TYPE} != ?", arrayOf(Calls.VOICEMAIL_TYPE.toString()), "${Calls.DATE} DESC, ${Calls._ID} DESC")?.use { cursor ->
             while (cursor.moveToNext()) {
                 val number = cursor.getString(2).orEmpty()
@@ -115,7 +115,10 @@ class DialerRepository(private val context: Context) {
                     numberKey, simNumber,
                     identity.getSpamStatus(), identity.getVerificationStatus(),
                     hasRecording = hasRecording,
-                    features = cursor.getInt(9))
+                    features = cursor.getInt(9),
+                    numberLabel = if (cursor.getInt(10) != 0 || !cursor.getString(11).isNullOrBlank())
+                        Phone.getTypeLabel(context.resources, cursor.getInt(10), cursor.getString(11)).toString()
+                    else null)
             }
         }
         calls += VoipCallHistory.load(context)
