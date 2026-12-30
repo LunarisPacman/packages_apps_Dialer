@@ -206,6 +206,7 @@ fun DialerHome(
                     onRecents = { glassSearch = false; onTab(0) },
                     onContacts = { glassSearch = false; onTab(3) },
                     onKeypad = { onKeypad(true) },
+                    onVoicemail = { glassSearch = false; onTab(4) },
                     onSearch = { if (tab != 0) onTab(0); glassSearch = true })
             } else AnimatedVisibility(
                 visible = !imeVisible,
@@ -306,7 +307,6 @@ fun DialerHome(
                     },
                     GlassMenuAction(stringResource(R.string.expressive_speed_dial)) { onTab(1) },
                     GlassMenuAction(stringResource(R.string.expressive_favorites)) { onTab(2) },
-                    GlassMenuAction(stringResource(R.string.expressive_voicemail)) { onTab(4) },
                     GlassMenuAction(stringResource(R.string.expressive_settings)) { onSettings() }
                 )
                 GlassRecentsHeader(activeFilter == RecentsFilter.ALL, activeFilter == RecentsFilter.MISSED,

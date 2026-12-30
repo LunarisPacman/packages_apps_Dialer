@@ -144,10 +144,12 @@ private fun GlassSegment(label: String, selected: Boolean, onClick: () -> Unit, 
 
 @Composable
 internal fun GlassDialerDock(tab: Int, onRecents: () -> Unit, onContacts: () -> Unit,
-    onKeypad: () -> Unit, onSearch: () -> Unit) {
+    onKeypad: () -> Unit, onVoicemail: () -> Unit, onSearch: () -> Unit) {
     val colors = glassColors()
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
+    val sidePadding = if (compact) 8.dp else 16.dp
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = sidePadding, end = sidePadding, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).glassPanel(colors, 32).padding(5.dp)) {
             GlassDockItem(DialerSymbol.History, stringResource(R.string.expressive_recents), tab == 0,
                 onRecents, Modifier.weight(1f), colors)
@@ -155,8 +157,10 @@ internal fun GlassDialerDock(tab: Int, onRecents: () -> Unit, onContacts: () -> 
                 onContacts, Modifier.weight(1f), colors)
             GlassDockItem(DialerSymbol.Keypad, stringResource(R.string.expressive_keypad), false,
                 onKeypad, Modifier.weight(1f), colors)
+            GlassDockItem(DialerSymbol.Voicemail, stringResource(R.string.expressive_voicemail), tab == 4,
+                onVoicemail, Modifier.weight(1f), colors)
         }
-        Box(Modifier.size(64.dp).glassPanel(colors, 32).clickable(role = Role.Button, onClick = onSearch),
+        Box(Modifier.size(if (compact) 48.dp else 64.dp).glassPanel(colors, 32).clickable(role = Role.Button, onClick = onSearch),
             contentAlignment = Alignment.Center) {
             Symbol(DialerSymbol.Search, stringResource(R.string.expressive_search), Modifier.size(24.dp))
         }
