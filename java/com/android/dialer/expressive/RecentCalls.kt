@@ -37,7 +37,25 @@ data class RecentCallGroup(val calls: List<RecentCall>) {
     val preview: List<RecentCall> get() = calls.take(5)
 }
 
-/** I used to tell everyone in my friend group how beautiful she was */
+internal enum class RecentsFilter {
+    ALL, INCOMING, OUTGOING, MISSED, VOIP, RECORDED, SIM1, SIM2;
+
+    fun matches(call: RecentCall): Boolean = when (this) {
+        ALL -> true
+        INCOMING -> call.type == Calls.INCOMING_TYPE
+        OUTGOING -> call.type == Calls.OUTGOING_TYPE
+        MISSED -> call.type == Calls.MISSED_TYPE
+        VOIP -> call.voipPackage != null
+        RECORDED -> call.hasRecording
+        SIM1 -> call.simNumber == 1
+        SIM2 -> call.simNumber == 2
+    }
+}
+
+/** Filter individual calls first so group actions include only matching entries. */
+internal fun filteredRecentGroups(
+    calls: List<RecentCall>, filter: RecentsFilter, matchesQuery: (RecentCall) -> Boolean
+): List<RecentCallGroup> = groupConsecutiveCalls(calls.filter { filter.matches(it) && matchesQuery(it) })
 internal fun groupConsecutiveCalls(calls: List<RecentCall>): List<RecentCallGroup> {
     val groups = mutableListOf<RecentCallGroup>()
     var run = mutableListOf<RecentCall>()

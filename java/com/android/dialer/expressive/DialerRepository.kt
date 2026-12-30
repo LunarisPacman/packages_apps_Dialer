@@ -43,8 +43,7 @@ data class Person(val id: Long, val lookupKey: String, val name: String, val num
     val uri: Uri get() = ContactsContract.Contacts.getLookupUri(id, lookupKey)
 }
 data class DialerData(val people: List<Person> = emptyList(), val calls: List<RecentCall> = emptyList(),
-    val contactsAllowed: Boolean = false, val callsAllowed: Boolean = false,
-    val recentGroups: List<RecentCallGroup> = groupConsecutiveCalls(calls))
+    val contactsAllowed: Boolean = false, val callsAllowed: Boolean = false)
 internal data class NumberBlockState(val blocked: Boolean, val available: Boolean)
 
 class DialerRepository(private val context: Context) {
