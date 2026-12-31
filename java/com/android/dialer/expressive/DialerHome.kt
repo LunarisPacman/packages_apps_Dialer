@@ -74,8 +74,6 @@ import com.android.dialer.R
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private enum class RecentsFilter { ALL, MISSED, VOIP, RECORDED, SIM1, SIM2 }
-
 @Composable
 fun DialerHome(
     data: DialerData, loading: Boolean, error: Boolean, tab: Int, query: String, digits: String,
@@ -139,6 +137,8 @@ fun DialerHome(
     val availableRecentsFilters = remember(data.calls) {
         buildList {
             add(RecentsFilter.ALL)
+            add(RecentsFilter.INCOMING)
+            add(RecentsFilter.OUTGOING)
             add(RecentsFilter.MISSED)
             if (data.calls.any { it.voipPackage != null }) add(RecentsFilter.VOIP)
             if (data.calls.any { it.hasRecording }) add(RecentsFilter.RECORDED)
@@ -156,19 +156,14 @@ fun DialerHome(
             selectedGroupIds = emptySet()
         }
     }
-    val groups = remember(data.recentGroups, query, activeFilter) {
-        data.recentGroups.filter { group ->
-            group.calls.any { call ->
-                val matchesFilter = when (activeFilter) {
-                    RecentsFilter.ALL -> true
-                    RecentsFilter.MISSED -> call.type == Calls.MISSED_TYPE
-                    RecentsFilter.VOIP -> call.voipPackage != null
-                    RecentsFilter.RECORDED -> call.hasRecording
-                    RecentsFilter.SIM1 -> call.simNumber == 1
-                    RecentsFilter.SIM2 -> call.simNumber == 2
-                }
-                matchesFilter && matches(call.name + " " + call.voipAppName.orEmpty(), call.number, query)
-            }
+    LaunchedEffect(activeFilter, query) {
+        selectionMode = false
+        selectedGroupIds = emptySet()
+        expandedGroup = null
+    }
+    val groups = remember(data.calls, query, activeFilter) {
+        filteredRecentGroups(data.calls, activeFilter) { call ->
+            matches(call.name + " " + call.voipAppName.orEmpty(), call.number, query)
         }
     }
     val recentContactMatches = remember(data.people, data.contactsAllowed, query, activeFilter) {
@@ -426,6 +421,8 @@ fun DialerHome(
                                         label = { filter ->
                                             when (filter) {
                                                 RecentsFilter.ALL -> stringResource(R.string.expressive_all)
+                                                RecentsFilter.INCOMING -> stringResource(R.string.expressive_incoming)
+                                                RecentsFilter.OUTGOING -> stringResource(R.string.expressive_outgoing)
                                                 RecentsFilter.MISSED -> stringResource(R.string.expressive_missed)
                                                 RecentsFilter.VOIP -> stringResource(R.string.expressive_filter_voip)
                                                 RecentsFilter.RECORDED -> stringResource(R.string.expressive_filter_recorded)
