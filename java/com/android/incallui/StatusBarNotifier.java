@@ -38,7 +38,10 @@ import static com.android.incallui.NotificationBroadcastReceiver.ACTION_PICK_UP_
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.KeyguardManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Person;
 import android.app.admin.DevicePolicyManager;
@@ -52,6 +55,7 @@ import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.Trace;
 import android.os.UserManager;
 import android.telecom.Call.Details;
@@ -463,9 +467,46 @@ public class StatusBarNotifier
     // If a notification exists, this will only update it.
     TelecomAdapter.getInstance().startForegroundNotification(NOTIFICATION_ID, notification);
 
+    if (notificationType == NOTIFICATION_INCOMING_CALL
+        && currentNotification != NOTIFICATION_INCOMING_CALL) {
+      maybeLaunchFullScreenFallback();
+    }
+
     Trace.endSection();
     currentNotification = notificationType;
     Trace.endSection();
+  }
+
+  private void maybeLaunchFullScreenFallback() {
+    if (InCallPresenter.getInstance().isShowingInCallUi()) {
+      return;
+    }
+    PowerManager powerManager = context.getSystemService(PowerManager.class);
+    KeyguardManager keyguardManager = context.getSystemService(KeyguardManager.class);
+    boolean screenOff = powerManager != null && !powerManager.isInteractive();
+    boolean locked = keyguardManager != null && keyguardManager.isKeyguardLocked();
+    if (!screenOff && !locked) {
+      return;
+    }
+    NotificationManager notificationManager = context.getSystemService(NotificationManager.class);
+    boolean canFsi =
+        notificationManager == null || notificationManager.canUseFullScreenIntent();
+    NotificationChannel channel =
+        notificationManager == null
+            ? null
+            : notificationManager.getNotificationChannel(NotificationChannelId.INCOMING_CALL);
+    boolean channelHigh =
+        channel == null || channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
+    if (!canFsi || !channelHigh) {
+      LogUtil.i(
+          "StatusBarNotifier.maybeLaunchFullScreenFallback",
+          "Launching InCallActivity directly on lock screen (canFsi=%b, channelHigh=%b)",
+          canFsi,
+          channelHigh);
+      context.startActivity(
+          InCallActivity.getIntent(
+              context, false /* showDialpad */, false /* newOutgoingCall */, true /* forFullScreen */));
+    }
   }
 
   private void createIncomingCallNotification(
@@ -1142,7 +1183,8 @@ public class StatusBarNotifier
     // and clicks the notification's expanded view.  It's also used to
     // launch the InCallActivity immediately when when there's an incoming
     // call (see the "fullScreenIntent" field below).
-    return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE);
+    return PendingIntent.getActivity(
+        context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
   }
 
   private void setStatusBarCallListener(StatusBarCallListener listener) {

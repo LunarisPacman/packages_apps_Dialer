@@ -246,6 +246,7 @@ public class InCallActivity extends TransactionSafeFragmentActivity
   private void setWindowFlags() {
     // Allow the activity to be shown when the screen is locked and filter out touch events that are
     // "too fat".
+    setShowWhenLocked(true);
     int flags =
         WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
             | WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES;
@@ -253,8 +254,11 @@ public class InCallActivity extends TransactionSafeFragmentActivity
     // When the audio stream is not via Bluetooth, turn on the screen once the activity is shown.
     // When the audio stream is via Bluetooth, turn on the screen only for an incoming call.
     final int audioRoute = getAudioRoute();
-    if (audioRoute != CallAudioState.ROUTE_BLUETOOTH
-        || CallList.getInstance().getIncomingCall() != null) {
+    final boolean shouldTurnScreenOn =
+        audioRoute != CallAudioState.ROUTE_BLUETOOTH
+            || CallList.getInstance().getIncomingCall() != null;
+    setTurnScreenOn(shouldTurnScreenOn);
+    if (shouldTurnScreenOn) {
       flags |= WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
     }
 
@@ -587,6 +591,7 @@ public class InCallActivity extends TransactionSafeFragmentActivity
   @Override
   protected void onNewIntent(Intent intent) {
     LogUtil.enterBlock("InCallActivity.onNewIntent");
+    setWindowFlags();
 
     // If the screen is off, we need to make sure it gets turned on for incoming calls.
     // This normally works just fine thanks to FLAG_TURN_SCREEN_ON but that only works

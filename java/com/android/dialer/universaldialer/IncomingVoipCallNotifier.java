@@ -1,5 +1,6 @@
 package com.android.dialer.universaldialer;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -8,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
+import android.os.PowerManager;
 import android.text.TextUtils;
 
 import com.android.dialer.R;
@@ -87,7 +89,16 @@ final class IncomingVoipCallNotifier {
       builder.setColor(call.appColor);
     }
     Notification notification = builder.build();
-    context.getSystemService(NotificationManager.class).notify(TAG, id(call), notification);
+    NotificationManager notificationManager = context.getSystemService(NotificationManager.class);
+    notificationManager.notify(TAG, id(call), notification);
+    PowerManager powerManager = context.getSystemService(PowerManager.class);
+    KeyguardManager keyguardManager = context.getSystemService(KeyguardManager.class);
+    boolean onLockScreen =
+        (powerManager != null && !powerManager.isInteractive())
+            || (keyguardManager != null && keyguardManager.isKeyguardLocked());
+    if (onLockScreen && !notificationManager.canUseFullScreenIntent()) {
+      context.startActivity(UniversalIncomingCallActivity.intent(context, call.key, null));
+    }
   }
 
   static void dismiss(Context context, UniversalCallNotificationListener.TrackedCall call) {

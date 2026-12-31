@@ -196,6 +196,7 @@
             android:name="com.android.dialer.voip.VoipCallActivity"
             android:launchMode="singleTop"
             android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@style/Dialer.ThemeBase.NoActionBar" />
@@ -686,8 +687,10 @@
             android:launchMode="singleInstance"
             android:resizeableActivity="true"
             android:screenOrientation="nosensor"
+            android:showWhenLocked="true"
             android:taskAffinity="com.android.incallui"
             android:theme="@style/Theme.InCallScreen"
+            android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -744,8 +747,10 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
+            android:showWhenLocked="true"
             android:taskAffinity="com.android.dialer.universaldialer"
-            android:theme="@style/Theme.InCallScreen" />
+            android:theme="@style/Theme.InCallScreen"
+            android:turnScreenOn="true" />
 
         <service
             android:name="com.android.dialer.spam.CarrierCallScreeningService"

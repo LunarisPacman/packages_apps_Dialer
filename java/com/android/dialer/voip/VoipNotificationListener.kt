@@ -7,6 +7,7 @@
  */
 package com.android.dialer.voip
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,6 +19,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -141,6 +143,18 @@ class VoipNotificationListener : NotificationListenerService() {
             null, it.title, it.intent).build()) }
         if (call.incoming) builder.setFullScreenIntent(open, true)
         manager.notify(call.key, NOTIFICATION_ID, builder.build())
+        if (alert && call.incoming) {
+            val power = getSystemService(PowerManager::class.java)
+            val keyguard = getSystemService(KeyguardManager::class.java)
+            val onLockScreen = (power != null && !power.isInteractive) ||
+                (keyguard != null && keyguard.isKeyguardLocked)
+            val channel = manager.getNotificationChannel(CHANNEL)
+            val channelHigh = channel == null ||
+                channel.importance >= NotificationManager.IMPORTANCE_HIGH
+            if (onLockScreen && (!manager.canUseFullScreenIntent() || !channelHigh)) {
+                openScreen(this, call.token)
+            }
+        }
     }
 
     private fun cancel(call: VoipCall) =
